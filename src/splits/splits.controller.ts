@@ -1,7 +1,6 @@
 import {
   Controller,
   Get,
-  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -18,7 +17,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser } from '../common/auth.decorators';
 import { assertKycApproved } from '../common/eligibility';
-import { requireIdempotencyKey } from '../common/idempotency';
+import { IdempotencyKey } from '../common/idempotency';
 import { ExecutionsService } from './executions.service';
 
 @ApiTags('Splits')
@@ -48,9 +47,9 @@ export class SplitsController {
   @ApiOperation({
     summary: 'Run the split now on the money in the salary account',
   })
-  run(@CurrentUser() user: AuthUser, @Headers('idempotency-key') key?: string) {
+  run(@CurrentUser() user: AuthUser, @IdempotencyKey() key: string) {
     assertKycApproved(user);
-    return this.executions.runManual(user.id, requireIdempotencyKey(key));
+    return this.executions.runManual(user.id, key);
   }
 
   @Get('executions')

@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   Ip,
   Param,
   ParseUUIDPipe,
@@ -18,7 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
-import { requireIdempotencyKey } from '../common/idempotency';
+import { IdempotencyKey } from '../common/idempotency';
 import {
   AdminSalaryPaymentsQuery,
   AdminUsersQuery,
@@ -82,16 +81,10 @@ export class AdminController {
     @CurrentUser() admin: AuthUser,
     @Param('id', ParseUUIDPipe) userId: string,
     @Body() dto: CreatePayInDto,
-    @Headers('idempotency-key') key: string | undefined,
+    @IdempotencyKey() key: string,
     @Ip() ip: string,
   ) {
-    return this.admin.createPayIn(
-      admin.id,
-      userId,
-      dto.amountKobo,
-      requireIdempotencyKey(key),
-      ip,
-    );
+    return this.admin.createPayIn(admin.id, userId, dto.amountKobo, key, ip);
   }
 
   @Get('pay-ins')

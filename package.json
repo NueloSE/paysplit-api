@@ -20,7 +20,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
     "test:live": "jest --config ./test/jest-live.json --runInBand",
     "seed:admin": "node dist/scripts/seed-admin.js",
-    "seed:admin:dev": "ts-node src/scripts/seed-admin.ts"
+    "seed:admin:dev": "ts-node src/scripts/seed-admin.ts",
+    "openapi:export": "NODE_ENV=test ts-node src/scripts/export-openapi.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",

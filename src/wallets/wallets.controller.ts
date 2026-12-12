@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -18,7 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser } from '../common/auth.decorators';
-import { requireIdempotencyKey } from '../common/idempotency';
+import { IdempotencyKey } from '../common/idempotency';
 import {
   CreateWalletDto,
   MoveToSalaryDto,
@@ -80,13 +79,8 @@ export class WalletsController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: MoveToSalaryDto,
-    @Headers('idempotency-key') key?: string,
+    @IdempotencyKey() key: string,
   ) {
-    return this.wallets.moveToSalary(
-      user,
-      id,
-      dto.amountKobo,
-      requireIdempotencyKey(key),
-    );
+    return this.wallets.moveToSalary(user, id, dto.amountKobo, key);
   }
 }
