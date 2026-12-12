@@ -39,6 +39,13 @@ import { WalletsModule } from './wallets/wallets.module';
             : { target: 'pino-pretty' },
         // Render checks /health every few seconds; don't log those.
         autoLogging: { ignore: (req) => req.url === '/health' },
+        // Email links carry one-time tokens in the URL. Keep them out of logs.
+        serializers: {
+          req: (req: { url?: string }) => {
+            req.url = req.url?.replace(/token=[^&]*/g, 'token=[REDACTED]');
+            return req;
+          },
+        },
         // Never write credentials or identity data to the logs.
         redact: [
           'req.headers.authorization',

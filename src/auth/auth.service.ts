@@ -196,7 +196,7 @@ export class AuthService {
     });
     if (user) {
       const token = await this.createToken(user.id, 'PASSWORD_RESET');
-      const link = `${this.config.get('APP_URL')}/reset-password?token=${token}`;
+      const link = `${this.config.get('APP_URL')}/api/v1/auth/reset-password?token=${token}`;
       await this.email
         .send({
           to: user.email,
@@ -323,7 +323,7 @@ export class AuthService {
 
   private async trySendVerificationEmail(user: User) {
     const token = await this.createToken(user.id, 'EMAIL_VERIFY');
-    const link = `${this.config.get('APP_URL')}/verify-email?token=${token}`;
+    const link = `${this.config.get('APP_URL')}/api/v1/auth/verify-email?token=${token}`;
     await this.email.send({
       to: user.email,
       subject: 'Verify your PaySplit email',

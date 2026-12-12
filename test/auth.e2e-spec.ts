@@ -8,6 +8,7 @@ describe('Auth (e2e)', () => {
   let email: FakeEmailProvider;
   let prisma: PrismaService;
   const userEmail = uniqueEmail('auth');
+  const linkUserEmail = uniqueEmail('authlink');
   const password = 'Str0ngPass';
 
   beforeAll(async () => {
@@ -16,7 +17,9 @@ describe('Auth (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: userEmail } });
+    await prisma.user.deleteMany({
+      where: { email: { in: [userEmail, linkUserEmail] } },
+    });
     await app.close();
   });
 
@@ -140,5 +143,62 @@ describe('Auth (e2e)', () => {
       .post('/api/v1/auth/login')
       .send({ email: userEmail, password: newPassword })
       .expect(200);
+  });
+
+  it('verifies and resets the password straight from the email links', async () => {
+    // The path of the link in an email, e.g. /api/v1/auth/verify-email?token=...
+    const linkPath = (text?: string) => {
+      const url = text?.match(/https?:\/\/\S+token=[a-f0-9]{64}/)?.[0];
+      return url ? new URL(url).pathname + new URL(url).search : '';
+    };
+
+    await http()
+      .post('/api/v1/auth/signup')
+      .send({
+        firstName: 'Link',
+        lastName: 'Tester',
+        email: linkUserEmail,
+        password,
+        confirmPassword: password,
+      })
+      .expect(201);
+    const verifyLink = linkPath(email.lastTo(linkUserEmail, 'Verify')?.text);
+    expect(verifyLink).toMatch(/^\/api\/v1\/auth\/verify-email\?token=/);
+
+    const verified = await http().get(verifyLink).expect(200);
+    expect(verified.headers['content-type']).toContain('text/html');
+    expect(verified.text).toContain('Email verified');
+    // A used link shows an error page instead of verifying twice.
+    const reused = await http().get(verifyLink).expect(400);
+    expect(reused.text).toContain('Link not valid');
+
+    await http()
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: linkUserEmail })
+      .expect(200);
+    const resetLink = linkPath(email.lastTo(linkUserEmail, 'Reset')?.text);
+    const form = await http().get(resetLink).expect(200);
+    expect(form.text).toContain('<form method="post"');
+
+    // Opening the link alone must not change anything.
+    await http()
+      .post('/api/v1/auth/login')
+      .send({ email: linkUserEmail, password })
+      .expect(200);
+
+    // Submitting the form posts url-encoded fields, not JSON.
+    const token = email.tokenFrom(email.lastTo(linkUserEmail, 'Reset'));
+    const newPassword = 'L1nkPassword';
+    await http()
+      .post('/api/v1/auth/reset-password')
+      .type('form')
+      .send({ token, password: newPassword, confirmPassword: newPassword })
+      .expect(200);
+    await http()
+      .post('/api/v1/auth/login')
+      .send({ email: linkUserEmail, password: newPassword })
+      .expect(200);
+
+    await http().get('/api/v1/auth/reset-password?token=nope').expect(400);
   });
 });

@@ -1,7 +1,24 @@
-import { Body, Controller, HttpCode, Ip, Post, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Ip,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiExcludeEndpoint,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import {
   AllowUnverifiedEmail,
   AuthUser,
@@ -18,6 +35,7 @@ import {
   TokenDto,
 } from './auth.dto';
 import { AuthService } from './auth.service';
+import { isTokenFormat, page, resetPasswordForm } from './pages';
 
 // Auth endpoints get a much lower rate limit than the rest of the API.
 const STRICT = { default: { ttl: 60_000, limit: 5 } };
@@ -41,6 +59,34 @@ export class AuthController {
   @HttpCode(200)
   verifyEmail(@Body() dto: TokenDto) {
     return this.auth.verifyEmail(dto.token);
+  }
+
+  // The link in the verification email. Clicking a link is a GET, so this
+  // verifies and shows a simple page instead of JSON.
+  @Public()
+  @Throttle(STRICT)
+  @Get('verify-email')
+  @ApiExcludeEndpoint()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  async verifyEmailLink(
+    @Query('token') token: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    try {
+      if (!isTokenFormat(token)) throw new BadRequestException();
+      await this.auth.verifyEmail(token);
+      return page(
+        'Email verified',
+        '<p>Your email is verified. You can now log in to PaySplit.</p>',
+      );
+    } catch (err) {
+      if (!(err instanceof BadRequestException)) throw err;
+      res.status(400);
+      return page(
+        'Link not valid',
+        '<p>This link is invalid, expired or already used. Log in and request a new one with POST /api/v1/auth/resend-verification.</p>',
+      );
+    }
   }
 
   @Public()
@@ -87,6 +133,27 @@ export class AuthController {
   @HttpCode(200)
   forgotPassword(@Body() dto: EmailDto, @Ip() ip: string) {
     return this.auth.forgotPassword(dto.email, ip);
+  }
+
+  // The link in the reset email. It only shows a form; the password changes
+  // when the form is submitted to POST /auth/reset-password. A GET must never
+  // change it, because email scanners open links automatically.
+  @Public()
+  @Get('reset-password')
+  @ApiExcludeEndpoint()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  resetPasswordPage(
+    @Query('token') token: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!isTokenFormat(token)) {
+      res.status(400);
+      return page(
+        'Link not valid',
+        '<p>This reset link is not valid. Request a new one with POST /api/v1/auth/forgot-password.</p>',
+      );
+    }
+    return resetPasswordForm(token);
   }
 
   @Public()
