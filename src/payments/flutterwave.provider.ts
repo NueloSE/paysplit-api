@@ -301,7 +301,11 @@ export class FlutterwaveProvider implements PaymentProvider {
       this.logger.warn(
         `Flutterwave ${method} ${path.split('?')[0]} failed: ${message}`,
       );
-      throw new ProviderError(message, res.status >= 500 || res.status === 429);
+      // An IP whitelist error is our setup, not the payment: once the server's
+      // IP is whitelisted the same request works, so let the jobs retry it.
+      const retryable =
+        res.status >= 500 || res.status === 429 || /whitelist/i.test(message);
+      throw new ProviderError(message, retryable);
     }
     return { data: json.data as T };
   }
