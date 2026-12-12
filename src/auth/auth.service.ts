@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -24,6 +25,8 @@ const TOKEN_TTL: Record<TokenType, number> = {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -145,13 +148,15 @@ export class AuthService {
     if (user) {
       const token = await this.createToken(user.id, 'PASSWORD_RESET');
       const link = `${this.config.get('APP_URL')}/reset-password?token=${token}`;
-      await this.email.send({
-        to: user.email,
-        subject: 'Reset your PaySplit password',
-        text: `Hi ${user.firstName},\n\nReset your password here (valid for 1 hour): ${link}\n\nIf you didn't ask for this, ignore this email.`,
-        html: `<p>Hi ${user.firstName},</p><p><a href="${link}">Reset your password</a> (valid for 1 hour).</p><p>If you didn't ask for this, ignore this email.</p>`,
-        idempotencyKey: `reset:${hashToken(token)}`,
-      });
+      await this.email
+        .send({
+          to: user.email,
+          subject: 'Reset your PaySplit password',
+          text: `Hi ${user.firstName},\n\nReset your password here (valid for 1 hour): ${link}\n\nIf you didn't ask for this, ignore this email.`,
+          html: `<p>Hi ${user.firstName},</p><p><a href="${link}">Reset your password</a> (valid for 1 hour).</p><p>If you didn't ask for this, ignore this email.</p>`,
+          idempotencyKey: `reset:${hashToken(token)}`,
+        })
+        .catch((err: Error) => this.logger.warn(`Reset email to user ${user.id} not sent: ${err.message}`));
       await this.audit.log({ action: 'auth.password_reset_requested', actorId: user.id, ip });
     }
     return { message: 'If the account exists, a reset link has been sent.' };
@@ -224,7 +229,17 @@ export class AuthService {
     });
   }
 
+  // If the email provider is down we still create the account; the user can
+  // ask for a new link with POST /auth/resend-verification.
   private async sendVerificationEmail(user: User) {
+    try {
+      await this.trySendVerificationEmail(user);
+    } catch (err) {
+      this.logger.warn(`Verification email to user ${user.id} not sent: ${(err as Error).message}`);
+    }
+  }
+
+  private async trySendVerificationEmail(user: User) {
     const token = await this.createToken(user.id, 'EMAIL_VERIFY');
     const link = `${this.config.get('APP_URL')}/verify-email?token=${token}`;
     await this.email.send({

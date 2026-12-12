@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AccountsModule } from './accounts/accounts.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BeneficiariesModule } from './beneficiaries/beneficiaries.module';
@@ -12,6 +13,7 @@ import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
 import { validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
+import { KycModule } from './kyc/kyc.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -60,6 +62,8 @@ import { WalletsModule } from './wallets/wallets.module';
     WalletsModule,
     BeneficiariesModule,
     RulesModule,
+    AccountsModule,
+    KycModule,
   ],
   controllers: [HealthController],
   providers: [

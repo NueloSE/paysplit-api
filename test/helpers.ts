@@ -1,4 +1,5 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as argon2 from 'argon2';
 import * as request from 'supertest';
@@ -12,6 +13,7 @@ import {
   VerifiedPayIn,
 } from '../src/payments/payment.provider';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { configureApp } from '../src/setup';
 
 // Records emails instead of sending them, so tests can read tokens from them.
 export class FakeEmailProvider implements EmailProvider {
@@ -71,20 +73,19 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 }
 
-export async function createTestApp(overrides: { provide: unknown; useValue: unknown }[] = []) {
+export async function createTestApp(
+  overrides: { provide: unknown; useValue: unknown }[] = [],
+  opts: { realPayments?: boolean } = {},
+) {
   const email = new FakeEmailProvider();
   const payments = new FakePaymentProvider();
-  let builder = Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(EMAIL_PROVIDER)
-    .useValue(email)
-    .overrideProvider(PAYMENT_PROVIDER)
-    .useValue(payments);
+  let builder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EMAIL_PROVIDER).useValue(email);
+  if (!opts.realPayments) builder = builder.overrideProvider(PAYMENT_PROVIDER).useValue(payments);
   for (const o of overrides) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
 
   const moduleRef = await builder.compile();
-  const app: INestApplication = moduleRef.createNestApplication({ logger: false });
-  app.setGlobalPrefix('api/v1', { exclude: ['health', 'docs'] });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
+  configureApp(app);
   await app.init();
   return { app, email, payments, moduleRef };
 }

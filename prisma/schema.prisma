@@ -83,6 +83,10 @@ model KycCheck {
   provider       String
   idType         IdType
   idLast4        String
+  // HMAC of the full number: lets us check the selfie step uses the same ID
+  // without storing the number itself.
+  idHash         String
+  attempts       Int       @default(0)
   status         KycStatus
   faceMatchScore Float?
   livenessScore  Float?
