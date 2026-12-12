@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 // The app refuses to start if any of these are missing or malformed.
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
   PORT: z.coerce.number().default(3000),
   APP_URL: z.string().url(),
   DATABASE_URL: z.string().startsWith('postgres'),
@@ -35,7 +37,9 @@ export type Env = z.infer<typeof envSchema>;
 export function validateEnv(raw: Record<string, unknown>): Env {
   const result = envSchema.safeParse(raw);
   if (!result.success) {
-    const problems = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+    const problems = result.error.issues.map(
+      (i) => `${i.path.join('.')}: ${i.message}`,
+    );
     throw new Error(`Invalid environment:\n${problems.join('\n')}`);
   }
   return result.data;

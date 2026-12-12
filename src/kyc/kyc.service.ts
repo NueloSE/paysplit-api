@@ -32,27 +32,38 @@ export class KycService {
   ) {}
 
   async status(userId: string) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
     const check = await this.latestCheck(userId);
     return {
       status: user.kycStatus,
       idType: check?.idType ?? null,
       idNumberMasked: check ? `*******${check.idLast4}` : null,
       attempts: check?.attempts ?? 0,
-      reason: check?.reason ? reasonMessages[check.reason] ?? check.reason : null,
+      reason: check?.reason
+        ? (reasonMessages[check.reason] ?? check.reason)
+        : null,
       nextStep: nextStep(user.kycStatus, check, !!(user.country && user.phone)),
     };
   }
 
   // Step 1: confirm the BVN/NIN exists with the provider.
   async submitIdentity(current: AuthUser, dto: IdentityDto, ip?: string) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: current.id } });
-    if (user.kycStatus === 'APPROVED') throw new ConflictException('You are already verified');
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: current.id },
+    });
+    if (user.kycStatus === 'APPROVED')
+      throw new ConflictException('You are already verified');
     if (user.kycStatus === 'REJECTED') {
-      throw new ConflictException('Verification was rejected. Please contact support.');
+      throw new ConflictException(
+        'Verification was rejected. Please contact support.',
+      );
     }
     if (!user.country || !user.phone) {
-      throw new BadRequestException('Add your country and phone number (PATCH /me/profile) first');
+      throw new BadRequestException(
+        'Add your country and phone number (PATCH /me/profile) first',
+      );
     }
 
     const provider = this.router.providerFor(user.country);
@@ -61,7 +72,9 @@ export class KycService {
       lookup = await provider.lookupIdentity(dto.idType, dto.idNumber);
     } catch (err) {
       this.logger.warn(`Identity lookup failed: ${(err as Error).message}`);
-      throw new BadGatewayException('Verification is temporarily unavailable. Please try again.');
+      throw new BadGatewayException(
+        'Verification is temporarily unavailable. Please try again.',
+      );
     }
 
     const status = lookup.found ? 'IN_PROGRESS' : 'ACTION_REQUIRED';
@@ -77,7 +90,10 @@ export class KycService {
           reason: lookup.found ? null : 'ID_NOT_FOUND',
         },
       });
-      await tx.user.update({ where: { id: user.id }, data: { kycStatus: status } });
+      await tx.user.update({
+        where: { id: user.id },
+        data: { kycStatus: status },
+      });
       return created;
     });
 
@@ -94,15 +110,26 @@ export class KycService {
 
   // Step 2: selfie match against the ID photo, plus a liveness check.
   async submitSelfie(current: AuthUser, dto: SelfieDto, ip?: string) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: current.id } });
-    if (user.kycStatus === 'APPROVED') throw new ConflictException('You are already verified');
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: current.id },
+    });
+    if (user.kycStatus === 'APPROVED')
+      throw new ConflictException('You are already verified');
 
     const check = await this.latestCheck(user.id);
-    if (!check || check.reason === 'ID_NOT_FOUND' || !['IN_PROGRESS', 'ACTION_REQUIRED'].includes(check.status)) {
-      throw new BadRequestException('Submit a valid BVN or NIN first (POST /kyc/identity)');
+    if (
+      !check ||
+      check.reason === 'ID_NOT_FOUND' ||
+      !['IN_PROGRESS', 'ACTION_REQUIRED'].includes(check.status)
+    ) {
+      throw new BadRequestException(
+        'Submit a valid BVN or NIN first (POST /kyc/identity)',
+      );
     }
     if (!this.sameId(check, dto.idNumber)) {
-      throw new BadRequestException('Use the same ID number you submitted in the identity step');
+      throw new BadRequestException(
+        'Use the same ID number you submitted in the identity step',
+      );
     }
 
     const provider = this.router.providerFor(user.country);
@@ -115,7 +142,9 @@ export class KycService {
     } catch (err) {
       if (!(err instanceof VerificationProviderError)) throw err;
       this.logger.warn(`Selfie check failed: ${err.message}`);
-      throw new BadGatewayException('Verification is temporarily unavailable. Your attempt was not counted.');
+      throw new BadGatewayException(
+        'Verification is temporarily unavailable. Your attempt was not counted.',
+      );
     }
 
     const attempt = check.attempts + 1;
@@ -140,7 +169,10 @@ export class KycService {
           livenessScore: liveness.probability,
         },
       }),
-      this.prisma.user.update({ where: { id: user.id }, data: { kycStatus: decision.status } }),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { kycStatus: decision.status },
+      }),
     ]);
 
     await this.audit.log({
@@ -163,15 +195,26 @@ export class KycService {
       // The account can be retried later with POST /salary-account, so a
       // provider hiccup here must not undo the approval.
       try {
-        await this.accounts.provision(user.id, check.idType === IdType.BVN ? dto.idNumber : undefined);
+        await this.accounts.provision(
+          user.id,
+          check.idType === IdType.BVN ? dto.idNumber : undefined,
+        );
       } catch (err) {
-        this.logger.warn(`KYC approved but salary account not created yet: ${(err as Error).message}`);
+        this.logger.warn(
+          `KYC approved but salary account not created yet: ${(err as Error).message}`,
+        );
       }
     } else {
       await this.notifications.notify({
         userId: user.id,
-        type: decision.status === 'REJECTED' ? 'kyc.rejected' : 'kyc.action_required',
-        title: decision.status === 'REJECTED' ? 'Identity verification unsuccessful' : 'Action needed on your verification',
+        type:
+          decision.status === 'REJECTED'
+            ? 'kyc.rejected'
+            : 'kyc.action_required',
+        title:
+          decision.status === 'REJECTED'
+            ? 'Identity verification unsuccessful'
+            : 'Action needed on your verification',
         body: reasonMessages[decision.reason!] ?? 'Please try again.',
         dedupeKey: `kyc-result:${check.id}:${attempt}`,
       });
@@ -181,11 +224,16 @@ export class KycService {
   }
 
   private latestCheck(userId: string) {
-    return this.prisma.kycCheck.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.kycCheck.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   private hashId(type: IdType, idNumber: string) {
-    return createHmac('sha256', this.config.get<string>('ENCRYPTION_KEY')!).update(`${type}:${idNumber}`).digest('hex');
+    return createHmac('sha256', this.config.get<string>('ENCRYPTION_KEY')!)
+      .update(`${type}:${idNumber}`)
+      .digest('hex');
   }
 
   private sameId(check: KycCheck, idNumber: string) {
@@ -195,8 +243,13 @@ export class KycService {
   }
 }
 
-function nextStep(status: string, check: KycCheck | null, profileComplete: boolean) {
-  if (!profileComplete) return 'Add your country and phone number (PATCH /me/profile).';
+function nextStep(
+  status: string,
+  check: KycCheck | null,
+  profileComplete: boolean,
+) {
+  if (!profileComplete)
+    return 'Add your country and phone number (PATCH /me/profile).';
   switch (status) {
     case 'NOT_STARTED':
       return 'Submit your BVN or NIN (POST /kyc/identity).';

@@ -27,7 +27,9 @@ export class ResendEmailProvider implements EmailProvider {
 
     if (!res.ok) {
       const body = await res.text();
-      this.logger.error(`Resend rejected email "${message.subject}": ${res.status} ${body}`);
+      this.logger.error(
+        `Resend rejected email "${message.subject}": ${res.status} ${body}`,
+      );
       throw new Error(`Email send failed with status ${res.status}`);
     }
   }

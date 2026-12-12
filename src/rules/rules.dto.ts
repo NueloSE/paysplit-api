@@ -33,20 +33,30 @@ export class CreateRuleDto {
   @IsEnum(AllocationMethod)
   method!: AllocationMethod;
 
-  @ApiPropertyOptional({ example: 10000000, description: 'Required for FIXED. Amount in kobo (NGN 100,000 = 10000000).' })
+  @ApiPropertyOptional({
+    example: 10000000,
+    description: 'Required for FIXED. Amount in kobo (NGN 100,000 = 10000000).',
+  })
   @ValidateIf((o) => o.method === 'FIXED')
   @IsInt()
   @Min(100)
   amountKobo?: number;
 
-  @ApiPropertyOptional({ example: 10, description: 'Required for PERCENT. Percent of the original salary, up to 2 decimals (0.01 - 100).' })
+  @ApiPropertyOptional({
+    example: 10,
+    description:
+      'Required for PERCENT. Percent of the original salary, up to 2 decimals (0.01 - 100).',
+  })
   @ValidateIf((o) => o.method === 'PERCENT')
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   @Max(100)
   percentage?: number;
 
-  @ApiProperty({ example: 1, description: '1 runs first, 10 runs last. Ties: older rule first.' })
+  @ApiProperty({
+    example: 1,
+    description: '1 runs first, 10 runs last. Ties: older rule first.',
+  })
   @IsInt()
   @Min(1)
   @Max(10)

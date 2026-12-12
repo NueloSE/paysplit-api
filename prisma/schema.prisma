@@ -201,25 +201,28 @@ model SplitRule {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  wallet      Wallet?       @relation(fields: [walletId], references: [id])
-  beneficiary Beneficiary?  @relation(fields: [beneficiaryId], references: [id])
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet      Wallet?      @relation(fields: [walletId], references: [id])
+  beneficiary Beneficiary? @relation(fields: [beneficiaryId], references: [id])
   allocations Allocation[]
 
   @@index([userId])
 }
 
 model SalaryPayment {
-  id              String   @id @default(uuid())
-  userId          String
-  salaryAccountId String
-  provider        String
-  providerRef     String
-  amountKobo      BigInt
-  isTest          Boolean  @default(false)
-  initiatedById   String?
-  receivedAt      DateTime
-  createdAt       DateTime @default(now())
+  id                 String    @id @default(uuid())
+  userId             String
+  salaryAccountId    String
+  provider           String
+  providerRef        String
+  amountKobo         BigInt
+  isTest             Boolean   @default(false)
+  initiatedById      String?
+  receivedAt         DateTime
+  // Set once the automatic split has been decided (run, or no active rules).
+  // The catch-up job only looks at payments where this is still empty.
+  autoSplitCheckedAt DateTime?
+  createdAt          DateTime  @default(now())
 
   user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   salaryAccount SalaryAccount    @relation(fields: [salaryAccountId], references: [id])
@@ -227,6 +230,7 @@ model SalaryPayment {
 
   @@unique([provider, providerRef])
   @@index([userId])
+  @@index([autoSplitCheckedAt, createdAt])
 }
 
 enum ExecutionTrigger {
@@ -272,6 +276,7 @@ enum AllocationStatus {
   FAILED
   SKIPPED_INSUFFICIENT_FUNDS
   SKIPPED_ZERO_AMOUNT
+  SKIPPED_LIMIT
 }
 
 enum DestinationType {
@@ -413,9 +418,11 @@ model WebhookEvent {
   payload     Json
   processedAt DateTime?
   error       String?
+  attempts    Int       @default(0)
   createdAt   DateTime  @default(now())
 
   @@unique([provider, eventKey])
+  @@index([processedAt, createdAt])
 }
 
 model Notification {

@@ -34,7 +34,10 @@ export class NotificationsService {
         },
       });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
         return; // already sent for this event
       }
       throw err;
@@ -42,7 +45,9 @@ export class NotificationsService {
 
     if (input.email === false) return;
 
-    const user = await this.prisma.user.findUnique({ where: { id: input.userId } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: input.userId },
+    });
     if (!user) return;
 
     // Email is best effort: a failed email must never undo a money operation.
@@ -55,7 +60,9 @@ export class NotificationsService {
         idempotencyKey: input.dedupeKey,
       });
     } catch (err) {
-      this.logger.warn(`Email for ${input.type} not sent: ${(err as Error).message}`);
+      this.logger.warn(
+        `Email for ${input.type} not sent: ${(err as Error).message}`,
+      );
     }
   }
 

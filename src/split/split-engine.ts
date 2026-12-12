@@ -21,7 +21,16 @@ export type AllocationResult = {
   requestedKobo: bigint;
   amountKobo: bigint;
   availableKobo: bigint; // what was left when this rule's turn came
-  outcome: 'ALLOCATE' | 'SKIP_INSUFFICIENT_FUNDS' | 'SKIP_ZERO_AMOUNT';
+  outcome:
+    'ALLOCATE' | 'SKIP_INSUFFICIENT_FUNDS' | 'SKIP_ZERO_AMOUNT' | 'SKIP_LIMIT';
+};
+
+// Transfer limits for verified users. Only applied to rules in `ruleIds`
+// (payouts to beneficiaries); moving money into your own wallet isn't limited.
+export type PayoutLimits = {
+  ruleIds: Set<string>;
+  perTransferKobo: bigint;
+  dailyRemainingKobo: bigint;
 };
 
 export type SplitPlan = {
@@ -49,8 +58,10 @@ export function planSplit(
   baseKobo: bigint,
   availableKobo: bigint,
   rules: RuleInput[],
+  limits?: PayoutLimits,
 ): SplitPlan {
   let remaining = availableKobo;
+  let dailyRemaining = limits?.dailyRemainingKobo ?? 0n;
   const allocations: AllocationResult[] = [];
 
   for (const rule of sortRules(rules)) {
@@ -78,6 +89,21 @@ export function planSplit(
       continue;
     }
 
+    const limited = limits?.ruleIds.has(rule.id);
+    if (
+      limited &&
+      (requested > limits!.perTransferKobo || requested > dailyRemaining)
+    ) {
+      allocations.push({
+        ruleId: rule.id,
+        requestedKobo: requested,
+        amountKobo: 0n,
+        availableKobo: remaining,
+        outcome: 'SKIP_LIMIT',
+      });
+      continue;
+    }
+
     allocations.push({
       ruleId: rule.id,
       requestedKobo: requested,
@@ -86,6 +112,7 @@ export function planSplit(
       outcome: 'ALLOCATE',
     });
     remaining -= requested;
+    if (limited) dailyRemaining -= requested;
   }
 
   return {
@@ -96,10 +123,7 @@ export function planSplit(
 }
 
 export type ExecutionOutcome =
-  | 'PENDING'
-  | 'SUCCESSFUL'
-  | 'PARTIALLY_COMPLETED'
-  | 'FAILED';
+  'PENDING' | 'SUCCESSFUL' | 'PARTIALLY_COMPLETED' | 'FAILED';
 
 // Overall status of a run, from the status of each allocation.
 export function executionStatus(statuses: string[]): ExecutionOutcome {

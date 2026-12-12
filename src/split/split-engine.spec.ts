@@ -71,15 +71,27 @@ describe('planSplit', () => {
       rule('older', 1, 'FIXED', 800, new Date('2026-01-01')),
     ]);
 
-    expect(plan.allocations[0]).toMatchObject({ ruleId: 'older', outcome: 'ALLOCATE' });
-    expect(plan.allocations[1]).toMatchObject({ ruleId: 'newer', outcome: 'SKIP_INSUFFICIENT_FUNDS' });
+    expect(plan.allocations[0]).toMatchObject({
+      ruleId: 'older',
+      outcome: 'ALLOCATE',
+    });
+    expect(plan.allocations[1]).toMatchObject({
+      ruleId: 'newer',
+      outcome: 'SKIP_INSUFFICIENT_FUNDS',
+    });
   });
 
   it('rounds percent amounts down to whole kobo', () => {
     // 33.33% of 1,000.01 naira = 33,330.3333 kobo -> 33,330 kobo
     const salary = 100_001n;
     const plan = planSplit(salary, salary, [
-      { id: 'a', priority: 1, createdAt: new Date(), method: 'PERCENT', percentBps: 3333 },
+      {
+        id: 'a',
+        priority: 1,
+        createdAt: new Date(),
+        method: 'PERCENT',
+        percentBps: 3333,
+      },
     ]);
     expect(plan.allocations[0].amountKobo).toBe(33_330n);
   });
@@ -97,7 +109,13 @@ describe('planSplit', () => {
 
   it('skips a percent rule that rounds to zero', () => {
     const plan = planSplit(50n, 50n, [
-      { id: 'tiny', priority: 1, createdAt: new Date(), method: 'PERCENT', percentBps: 1 },
+      {
+        id: 'tiny',
+        priority: 1,
+        createdAt: new Date(),
+        method: 'PERCENT',
+        percentBps: 1,
+      },
     ]);
     expect(plan.allocations[0].outcome).toBe('SKIP_ZERO_AMOUNT');
     expect(plan.remainingKobo).toBe(50n);
@@ -108,8 +126,20 @@ describe('planSplit', () => {
       const salary = BigInt(Math.floor(Math.random() * 100_000_000));
       const rules: RuleInput[] = Array.from({ length: 6 }, (_, j) =>
         Math.random() < 0.5
-          ? { id: `f${j}`, priority: 1 + (j % 3), createdAt: new Date(j), method: 'FIXED', amountKobo: BigInt(Math.floor(Math.random() * 40_000_000)) }
-          : { id: `p${j}`, priority: 1 + (j % 3), createdAt: new Date(j), method: 'PERCENT', percentBps: Math.floor(Math.random() * 10_000) },
+          ? {
+              id: `f${j}`,
+              priority: 1 + (j % 3),
+              createdAt: new Date(j),
+              method: 'FIXED',
+              amountKobo: BigInt(Math.floor(Math.random() * 40_000_000)),
+            }
+          : {
+              id: `p${j}`,
+              priority: 1 + (j % 3),
+              createdAt: new Date(j),
+              method: 'PERCENT',
+              percentBps: Math.floor(Math.random() * 10_000),
+            },
       );
       const plan = planSplit(salary, salary, rules);
       const sum = plan.allocations.reduce((s, a) => s + a.amountKobo, 0n);
@@ -121,18 +151,67 @@ describe('planSplit', () => {
   });
 });
 
+describe('planSplit with payout limits', () => {
+  it('skips a payout over the per-transfer limit and lets later rules use the money', () => {
+    const salary = naira(2_000_000);
+    const plan = planSplit(
+      salary,
+      salary,
+      [
+        rule('landlord', 1, 'FIXED', 1_500_000),
+        rule('mum', 2, 'FIXED', 400_000),
+      ],
+      {
+        ruleIds: new Set(['landlord', 'mum']),
+        perTransferKobo: naira(1_000_000),
+        dailyRemainingKobo: naira(5_000_000),
+      },
+    );
+    expect(plan.allocations[0].outcome).toBe('SKIP_LIMIT');
+    expect(plan.allocations[1].outcome).toBe('ALLOCATE');
+    expect(plan.remainingKobo).toBe(naira(1_600_000));
+  });
+
+  it('stops payouts once the daily limit is used up, but not wallet moves', () => {
+    const salary = naira(1_000_000);
+    const plan = planSplit(
+      salary,
+      salary,
+      [
+        rule('a', 1, 'FIXED', 300_000),
+        rule('b', 2, 'FIXED', 300_000),
+        rule('wallet', 3, 'FIXED', 300_000),
+      ],
+      {
+        ruleIds: new Set(['a', 'b']),
+        perTransferKobo: naira(1_000_000),
+        dailyRemainingKobo: naira(500_000),
+      },
+    );
+    expect(plan.allocations.map((a) => a.outcome)).toEqual([
+      'ALLOCATE',
+      'SKIP_LIMIT',
+      'ALLOCATE',
+    ]);
+  });
+});
+
 describe('executionStatus', () => {
   it('is successful when everything succeeded', () => {
     expect(executionStatus(['SUCCESS', 'SUCCESS'])).toBe('SUCCESSFUL');
   });
   it('is partial when some succeeded and some were skipped or failed', () => {
-    expect(executionStatus(['SUCCESS', 'SKIPPED_INSUFFICIENT_FUNDS'])).toBe('PARTIALLY_COMPLETED');
+    expect(executionStatus(['SUCCESS', 'SKIPPED_INSUFFICIENT_FUNDS'])).toBe(
+      'PARTIALLY_COMPLETED',
+    );
     expect(executionStatus(['SUCCESS', 'FAILED'])).toBe('PARTIALLY_COMPLETED');
   });
   it('is pending while any transfer is still pending', () => {
     expect(executionStatus(['SUCCESS', 'PENDING'])).toBe('PENDING');
   });
   it('is failed when nothing succeeded', () => {
-    expect(executionStatus(['FAILED', 'SKIPPED_INSUFFICIENT_FUNDS'])).toBe('FAILED');
+    expect(executionStatus(['FAILED', 'SKIPPED_INSUFFICIENT_FUNDS'])).toBe(
+      'FAILED',
+    );
   });
 });

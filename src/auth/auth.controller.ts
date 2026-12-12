@@ -1,7 +1,12 @@
 import { Body, Controller, HttpCode, Ip, Post, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { AllowUnverifiedEmail, AuthUser, CurrentUser, Public } from '../common/auth.decorators';
+import {
+  AllowUnverifiedEmail,
+  AuthUser,
+  CurrentUser,
+  Public,
+} from '../common/auth.decorators';
 import {
   ChangePasswordDto,
   EmailDto,
@@ -51,7 +56,11 @@ export class AuthController {
   @Throttle(STRICT)
   @Post('login')
   @HttpCode(200)
-  login(@Body() dto: LoginDto, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  login(
+    @Body() dto: LoginDto,
+    @Ip() ip: string,
+    @Headers('user-agent') ua?: string,
+  ) {
     return this.auth.login(dto.email, dto.password, ip, ua);
   }
 
@@ -59,7 +68,9 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 20 } })
   @Post('refresh')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Swap a refresh token for a new access + refresh token pair' })
+  @ApiOperation({
+    summary: 'Swap a refresh token for a new access + refresh token pair',
+  })
   refresh(@Body() dto: RefreshDto) {
     return this.auth.refresh(dto.refreshToken);
   }
@@ -92,7 +103,14 @@ export class AuthController {
   @Throttle(STRICT)
   @Post('change-password')
   @HttpCode(200)
-  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
-    return this.auth.changePassword(user.id, dto.currentPassword, dto.newPassword);
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.auth.changePassword(
+      user.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 }

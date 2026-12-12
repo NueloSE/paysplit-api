@@ -17,7 +17,10 @@ export type AuditEntry = {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async log(entry: AuditEntry, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+  async log(
+    entry: AuditEntry,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
     await db.auditLog.create({
       data: {
         action: entry.action,

@@ -1,10 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BeneficiaryCategory } from '@prisma/client';
-import { IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class ResolveAccountDto {
   @ApiProperty({ example: '044', description: 'Bank code from GET /banks' })
-  @Matches(/^\d{3,6}$/, { message: 'bankCode must be a bank code from GET /banks' })
+  @Matches(/^\d{3,6}$/, {
+    message: 'bankCode must be a bank code from GET /banks',
+  })
   bankCode!: string;
 
   @ApiProperty({ example: '0690000031' })
@@ -49,7 +58,10 @@ export class UpdateBeneficiaryDto {
   @MaxLength(100)
   narration?: string;
 
-  @ApiPropertyOptional({ example: '044', description: 'Changing bank details re-validates the account' })
+  @ApiPropertyOptional({
+    example: '044',
+    description: 'Changing bank details re-validates the account',
+  })
   @IsOptional()
   @Matches(/^\d{3,6}$/)
   bankCode?: string;

@@ -21,15 +21,26 @@ export class KycController {
   @HttpCode(200)
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @ApiOperation({ summary: 'Step 1: submit a BVN or NIN' })
-  identity(@CurrentUser() user: AuthUser, @Body() dto: IdentityDto, @Ip() ip: string) {
+  identity(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: IdentityDto,
+    @Ip() ip: string,
+  ) {
     return this.kyc.submitIdentity(user, dto, ip);
   }
 
   @Post('selfie')
   @HttpCode(200)
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
-  @ApiOperation({ summary: 'Step 2: selfie for face match and liveness. On approval the salary account is created.' })
-  selfie(@CurrentUser() user: AuthUser, @Body() dto: SelfieDto, @Ip() ip: string) {
+  @ApiOperation({
+    summary:
+      'Step 2: selfie for face match and liveness. On approval the salary account is created.',
+  })
+  selfie(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SelfieDto,
+    @Ip() ip: string,
+  ) {
     return this.kyc.submitSelfie(user, dto, ip);
   }
 }

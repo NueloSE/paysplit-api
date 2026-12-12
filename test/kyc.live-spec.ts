@@ -20,24 +20,42 @@ describe('KYC + salary account against real sandboxes', () => {
     await app.close();
   });
 
-  (existsSync(selfiePath) ? it : it.skip)('verifies BVN + selfie with Dojah and opens a Flutterwave account', async () => {
-    const { user, token } = await createUser(app);
-    userId = user.id;
-    const selfieImage = readFileSync(selfiePath).toString('base64');
-    const post = (url: string, body: object) =>
-      request(app.getHttpServer()).post(url).auth(token, { type: 'bearer' }).send(body);
+  (existsSync(selfiePath) ? it : it.skip)(
+    'verifies BVN + selfie with Dojah and opens a Flutterwave account',
+    async () => {
+      const { user, token } = await createUser(app);
+      userId = user.id;
+      const selfieImage = readFileSync(selfiePath).toString('base64');
+      const post = (url: string, body: object) =>
+        request(app.getHttpServer())
+          .post(url)
+          .auth(token, { type: 'bearer' })
+          .send(body);
 
-    const step1 = await post('/api/v1/kyc/identity', { idType: 'BVN', idNumber: '22222222222' });
-    expect(step1.status).toBe(200);
-    expect(step1.body.status).toBe('IN_PROGRESS');
+      const step1 = await post('/api/v1/kyc/identity', {
+        idType: 'BVN',
+        idNumber: '22222222222',
+      });
+      expect(step1.status).toBe(200);
+      expect(step1.body.status).toBe('IN_PROGRESS');
 
-    const step2 = await post('/api/v1/kyc/selfie', { idNumber: '22222222222', selfieImage });
-    expect(step2.status).toBe(200);
-    expect(step2.body.status).toBe('APPROVED');
+      const step2 = await post('/api/v1/kyc/selfie', {
+        idNumber: '22222222222',
+        selfieImage,
+      });
+      expect(step2.status).toBe(200);
+      expect(step2.body.status).toBe('APPROVED');
 
-    const account = await request(app.getHttpServer()).get('/api/v1/salary-account').auth(token, { type: 'bearer' });
-    expect(account.status).toBe(200);
-    expect(account.body.accountNumber).toMatch(/^\d{10}$/);
-    console.log('Live salary account:', account.body.bankName, account.body.accountNumber);
-  });
+      const account = await request(app.getHttpServer())
+        .get('/api/v1/salary-account')
+        .auth(token, { type: 'bearer' });
+      expect(account.status).toBe(200);
+      expect(account.body.accountNumber).toMatch(/^\d{10}$/);
+      console.log(
+        'Live salary account:',
+        account.body.bankName,
+        account.body.accountNumber,
+      );
+    },
+  );
 });

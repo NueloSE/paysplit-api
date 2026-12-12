@@ -1,4 +1,10 @@
-import { Controller, Get, HttpCode, NotFoundException, Post } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Post,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/auth.decorators';
 import { assertKycApproved } from '../common/eligibility';
@@ -22,7 +28,10 @@ export class AccountsController {
     const account = await this.accounts.get(user.id);
     if (!account) {
       throw new NotFoundException({
-        code: user.kycStatus === 'APPROVED' ? 'SALARY_ACCOUNT_PENDING' : 'KYC_REQUIRED',
+        code:
+          user.kycStatus === 'APPROVED'
+            ? 'SALARY_ACCOUNT_PENDING'
+            : 'KYC_REQUIRED',
         message:
           user.kycStatus === 'APPROVED'
             ? 'Your salary account is not ready yet. Call POST /salary-account to retry.'
@@ -34,14 +43,20 @@ export class AccountsController {
       accountNumber: account.accountNumber,
       accountName: account.accountName,
       bankName: account.bankName,
-      availableBalanceKobo: await this.ledger.balance(this.prisma, salaryLedger),
+      availableBalanceKobo: await this.ledger.balance(
+        this.prisma,
+        salaryLedger,
+      ),
       createdAt: account.createdAt,
     };
   }
 
   @Post()
   @HttpCode(200)
-  @ApiOperation({ summary: 'Create the salary account (or retry if it failed). Requires approved KYC.' })
+  @ApiOperation({
+    summary:
+      'Create the salary account (or retry if it failed). Requires approved KYC.',
+  })
   async provision(@CurrentUser() user: AuthUser) {
     assertKycApproved(user);
     await this.accounts.provision(user.id);

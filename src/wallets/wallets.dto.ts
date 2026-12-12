@@ -1,6 +1,15 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { WalletCategory } from '@prisma/client';
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export class CreateWalletDto {
   @ApiProperty({ example: 'Emergency fund' })
@@ -13,7 +22,11 @@ export class CreateWalletDto {
   @IsEnum(WalletCategory)
   category!: WalletCategory;
 
-  @ApiPropertyOptional({ example: 50000000, description: 'Optional target in kobo (NGN 500,000 = 50000000). Informational only.' })
+  @ApiPropertyOptional({
+    example: 50000000,
+    description:
+      'Optional target in kobo (NGN 500,000 = 50000000). Informational only.',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)

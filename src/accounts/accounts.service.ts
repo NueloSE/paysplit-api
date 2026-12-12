@@ -1,8 +1,16 @@
-import { BadGatewayException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { PAYMENT_PROVIDER, PaymentProvider } from '../payments/payment.provider';
+import {
+  PAYMENT_PROVIDER,
+  PaymentProvider,
+} from '../payments/payment.provider';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -28,8 +36,14 @@ export class AccountsService {
     const existing = await this.get(userId);
     if (existing) return existing;
 
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const bvnToUse = bvn ?? (this.config.get('NODE_ENV') !== 'production' ? '12345678901' : undefined);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    const bvnToUse =
+      bvn ??
+      (this.config.get('NODE_ENV') !== 'production'
+        ? '12345678901'
+        : undefined);
 
     let account;
     try {
@@ -42,8 +56,12 @@ export class AccountsService {
         bvn: bvnToUse,
       });
     } catch (err) {
-      this.logger.error(`Salary account provisioning failed for ${userId}: ${(err as Error).message}`);
-      throw new BadGatewayException('We could not create your salary account right now. Please try again shortly.');
+      this.logger.error(
+        `Salary account provisioning failed for ${userId}: ${(err as Error).message}`,
+      );
+      throw new BadGatewayException(
+        'We could not create your salary account right now. Please try again shortly.',
+      );
     }
 
     const saved = await this.prisma.salaryAccount.upsert({
@@ -58,7 +76,12 @@ export class AccountsService {
         bankName: account.bankName,
       },
     });
-    await this.audit.log({ action: 'salary_account.provisioned', actorId: userId, entityType: 'SalaryAccount', entityId: saved.id });
+    await this.audit.log({
+      action: 'salary_account.provisioned',
+      actorId: userId,
+      entityType: 'SalaryAccount',
+      entityId: saved.id,
+    });
     await this.notifications.notify({
       userId,
       type: 'salary_account.ready',

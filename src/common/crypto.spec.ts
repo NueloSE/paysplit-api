@@ -11,7 +11,11 @@ describe('crypto helpers', () => {
 
   it('fails if the ciphertext was tampered with', () => {
     const [iv, tag, data] = encrypt('0690000031', key).split(':');
-    const tampered = [iv, tag, (data[0] === 'a' ? 'b' : 'a') + data.slice(1)].join(':');
+    const tampered = [
+      iv,
+      tag,
+      (data[0] === 'a' ? 'b' : 'a') + data.slice(1),
+    ].join(':');
     expect(() => decrypt(tampered, key)).toThrow();
   });
 

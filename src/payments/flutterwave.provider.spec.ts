@@ -1,4 +1,8 @@
-import { koboToNaira, mapTransferStatus, nairaToKobo } from './flutterwave.provider';
+import {
+  koboToNaira,
+  mapTransferStatus,
+  nairaToKobo,
+} from './flutterwave.provider';
 
 describe('Flutterwave adapter helpers', () => {
   it('converts between kobo and naira without losing kobo', () => {

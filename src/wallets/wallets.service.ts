@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Wallet } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -23,7 +27,12 @@ export class WalletsService {
         description: dto.description,
       },
     });
-    await this.audit.log({ action: 'wallet.created', actorId: userId, entityType: 'Wallet', entityId: wallet.id });
+    await this.audit.log({
+      action: 'wallet.created',
+      actorId: userId,
+      entityType: 'Wallet',
+      entityId: wallet.id,
+    });
     return this.present(wallet, 0n);
   }
 
@@ -53,7 +62,11 @@ export class WalletsService {
       include: { transaction: true },
     });
     const allocated = await this.prisma.ledgerEntry.aggregate({
-      where: { accountId: account.id, direction: 'CREDIT', transaction: { type: 'WALLET_ALLOCATION' } },
+      where: {
+        accountId: account.id,
+        direction: 'CREDIT',
+        transaction: { type: 'WALLET_ALLOCATION' },
+      },
       _sum: { amountKobo: true },
     });
     const totalAllocated = allocated._sum.amountKobo ?? 0n;
@@ -82,10 +95,20 @@ export class WalletsService {
         name: dto.name?.trim(),
         category: dto.category,
         description: dto.description,
-        targetKobo: dto.targetKobo === null ? null : dto.targetKobo != null ? BigInt(dto.targetKobo) : undefined,
+        targetKobo:
+          dto.targetKobo === null
+            ? null
+            : dto.targetKobo != null
+              ? BigInt(dto.targetKobo)
+              : undefined,
       },
     });
-    await this.audit.log({ action: 'wallet.updated', actorId: userId, entityType: 'Wallet', entityId: id });
+    await this.audit.log({
+      action: 'wallet.updated',
+      actorId: userId,
+      entityType: 'Wallet',
+      entityId: id,
+    });
     return this.present(wallet, await this.balanceOf(userId, id));
   }
 
@@ -95,13 +118,23 @@ export class WalletsService {
     await this.findOwned(userId, id);
     const balance = await this.balanceOf(userId, id);
     if (balance !== 0n) {
-      throw new ConflictException('This wallet still holds money. Move it out before deleting the wallet.');
+      throw new ConflictException(
+        'This wallet still holds money. Move it out before deleting the wallet.',
+      );
     }
     await this.prisma.$transaction([
       this.prisma.splitRule.deleteMany({ where: { walletId: id } }),
-      this.prisma.wallet.update({ where: { id }, data: { deletedAt: new Date() } }),
+      this.prisma.wallet.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      }),
     ]);
-    await this.audit.log({ action: 'wallet.deleted', actorId: userId, entityType: 'Wallet', entityId: id });
+    await this.audit.log({
+      action: 'wallet.deleted',
+      actorId: userId,
+      entityType: 'Wallet',
+      entityId: id,
+    });
   }
 
   private async balanceOf(userId: string, walletId: string) {
@@ -110,8 +143,15 @@ export class WalletsService {
   }
 
   // Scoping every lookup by userId means one user can never read another's wallet.
-  private async findOwned(userId: string, id: string, include?: { rule: true }) {
-    const wallet = await this.prisma.wallet.findFirst({ where: { id, userId, deletedAt: null }, include });
+  private async findOwned(
+    userId: string,
+    id: string,
+    include?: { rule: true },
+  ) {
+    const wallet = await this.prisma.wallet.findFirst({
+      where: { id, userId, deletedAt: null },
+      include,
+    });
     if (!wallet) throw new NotFoundException('Wallet not found');
     return wallet;
   }
@@ -127,7 +167,9 @@ export class WalletsService {
       targetKobo: target,
       // Progress toward the target, capped at 100. Informational only.
       targetProgressPercent:
-        target && target > 0n ? Math.min(100, Number((balanceKobo * 10000n) / target) / 100) : null,
+        target && target > 0n
+          ? Math.min(100, Number((balanceKobo * 10000n) / target) / 100)
+          : null,
       createdAt: wallet.createdAt,
     };
   }

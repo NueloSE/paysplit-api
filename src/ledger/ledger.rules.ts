@@ -27,7 +27,9 @@ export function assertBalanced(entries: EntryInput[]): void {
     throw new Error('A ledger transaction needs both a debit and a credit');
   }
   if (debits !== credits) {
-    throw new Error(`Unbalanced ledger transaction: debits ${debits} != credits ${credits}`);
+    throw new Error(
+      `Unbalanced ledger transaction: debits ${debits} != credits ${credits}`,
+    );
   }
 }
 

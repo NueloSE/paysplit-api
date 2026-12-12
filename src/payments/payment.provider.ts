@@ -24,12 +24,16 @@ export type VerifiedPayIn = {
   currency: string;
   successful: boolean;
   accountRef: string | null; // which virtual account it was paid into
+  customerEmail: string | null;
   paidAt: Date;
 };
 
 export class ProviderError extends Error {
   // retryable = the provider might be fine on a later attempt (timeouts, 5xx)
-  constructor(message: string, readonly retryable: boolean) {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
     super(message);
   }
 }
@@ -37,7 +41,10 @@ export class ProviderError extends Error {
 export interface PaymentProvider {
   readonly name: string;
   listBanks(): Promise<Bank[]>;
-  resolveAccount(bankCode: string, accountNumber: string): Promise<{ accountName: string }>;
+  resolveAccount(
+    bankCode: string,
+    accountNumber: string,
+  ): Promise<{ accountName: string }>;
   createVirtualAccount(input: {
     reference: string;
     email: string;
@@ -56,7 +63,9 @@ export interface PaymentProvider {
   }): Promise<TransferResult>;
   getTransfer(providerId: string): Promise<TransferResult>;
   findTransferByReference(reference: string): Promise<TransferResult | null>;
-  isValidWebhook(headers: Record<string, string | string[] | undefined>): boolean;
+  isValidWebhook(
+    headers: Record<string, string | string[] | undefined>,
+  ): boolean;
 }
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');

@@ -17,30 +17,42 @@ export class DojahProvider implements VerificationProvider {
 
   constructor(private readonly config: ConfigService) {}
 
-  async lookupIdentity(type: IdentityType, idNumber: string): Promise<IdentityLookup> {
+  async lookupIdentity(
+    type: IdentityType,
+    idNumber: string,
+  ): Promise<IdentityLookup> {
     const path =
       type === 'BVN'
         ? `/api/v1/kyc/bvn/basic?bvn=${encodeURIComponent(idNumber)}`
         : `/api/v1/kyc/nin?nin=${encodeURIComponent(idNumber)}`;
     try {
-      const entity = await this.request<{ first_name?: string; last_name?: string }>('GET', path);
-      return { found: true, firstName: entity.first_name, lastName: entity.last_name };
+      const entity = await this.request<{
+        first_name?: string;
+        last_name?: string;
+      }>('GET', path);
+      return {
+        found: true,
+        firstName: entity.first_name,
+        lastName: entity.last_name,
+      };
     } catch (err) {
       if (err instanceof NotFound) return { found: false };
       throw err;
     }
   }
 
-  async matchSelfie(type: IdentityType, idNumber: string, imageBase64: string): Promise<SelfieMatch> {
+  async matchSelfie(
+    type: IdentityType,
+    idNumber: string,
+    imageBase64: string,
+  ): Promise<SelfieMatch> {
     const body =
       type === 'BVN'
         ? { bvn: idNumber, selfie_image: imageBase64 }
         : { nin: idNumber, selfie_image: imageBase64 };
-    const entity = await this.request<{ selfie_verification?: { match?: boolean; confidence_value?: number } }>(
-      'POST',
-      `/api/v1/kyc/${type.toLowerCase()}/verify`,
-      body,
-    );
+    const entity = await this.request<{
+      selfie_verification?: { match?: boolean; confidence_value?: number };
+    }>('POST', `/api/v1/kyc/${type.toLowerCase()}/verify`, body);
     return {
       match: entity.selfie_verification?.match === true,
       confidence: entity.selfie_verification?.confidence_value ?? 0,
@@ -48,18 +60,20 @@ export class DojahProvider implements VerificationProvider {
   }
 
   async checkLiveness(imageBase64: string): Promise<Liveness> {
-    const entity = await this.request<{ liveness?: { liveness_check?: boolean; liveness_probability?: number } }>(
-      'POST',
-      '/api/v1/ml/liveness',
-      { image: imageBase64 },
-    );
+    const entity = await this.request<{
+      liveness?: { liveness_check?: boolean; liveness_probability?: number };
+    }>('POST', '/api/v1/ml/liveness', { image: imageBase64 });
     return {
       live: entity.liveness?.liveness_check === true,
       probability: entity.liveness?.liveness_probability ?? 0,
     };
   }
 
-  private async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     let res: Response;
     try {
       res = await fetch(`${this.config.get('DOJAH_BASE_URL')}${path}`, {
@@ -74,16 +88,25 @@ export class DojahProvider implements VerificationProvider {
         signal: AbortSignal.timeout(30_000),
       });
     } catch (err) {
-      throw new VerificationProviderError(`Dojah unreachable: ${(err as Error).message}`);
+      throw new VerificationProviderError(
+        `Dojah unreachable: ${(err as Error).message}`,
+      );
     }
 
-    const json = (await res.json().catch(() => ({}))) as { entity?: T; error?: string };
+    const json = (await res.json().catch(() => ({}))) as {
+      entity?: T;
+      error?: string;
+    };
     if (res.status === 404 || res.status === 400) {
       throw new NotFound(json.error ?? 'Not found');
     }
     if (!res.ok || !json.entity) {
-      this.logger.warn(`Dojah ${method} ${path.split('?')[0]} failed: ${res.status} ${json.error ?? ''}`);
-      throw new VerificationProviderError(json.error ?? `Dojah error ${res.status}`);
+      this.logger.warn(
+        `Dojah ${method} ${path.split('?')[0]} failed: ${res.status} ${json.error ?? ''}`,
+      );
+      throw new VerificationProviderError(
+        json.error ?? `Dojah error ${res.status}`,
+      );
     }
     return json.entity;
   }

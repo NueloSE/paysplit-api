@@ -14,7 +14,11 @@ export type Liveness = { live: boolean; probability: number };
 export interface VerificationProvider {
   readonly name: string;
   lookupIdentity(type: IdentityType, idNumber: string): Promise<IdentityLookup>;
-  matchSelfie(type: IdentityType, idNumber: string, imageBase64: string): Promise<SelfieMatch>;
+  matchSelfie(
+    type: IdentityType,
+    idNumber: string,
+    imageBase64: string,
+  ): Promise<SelfieMatch>;
   checkLiveness(imageBase64: string): Promise<Liveness>;
 }
 

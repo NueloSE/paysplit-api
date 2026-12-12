@@ -1,7 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { LedgerAccount, LedgerAccountType, LedgerTxnType, Prisma } from '@prisma/client';
+import {
+  LedgerAccount,
+  LedgerAccountType,
+  LedgerTxnType,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { accountCodes, assertBalanced, balanceFromTotals, EntryInput } from './ledger.rules';
+import {
+  accountCodes,
+  assertBalanced,
+  balanceFromTotals,
+  EntryInput,
+} from './ledger.rules';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -54,8 +64,10 @@ export class LedgerService {
       where: { accountId: account.id },
       _sum: { amountKobo: true },
     });
-    const debits = totals.find((t) => t.direction === 'DEBIT')?._sum.amountKobo ?? 0n;
-    const credits = totals.find((t) => t.direction === 'CREDIT')?._sum.amountKobo ?? 0n;
+    const debits =
+      totals.find((t) => t.direction === 'DEBIT')?._sum.amountKobo ?? 0n;
+    const credits =
+      totals.find((t) => t.direction === 'CREDIT')?._sum.amountKobo ?? 0n;
     return balanceFromTotals(account.type, debits, credits);
   }
 
@@ -69,11 +81,22 @@ export class LedgerService {
   }
 
   payoutPending(db: Db, userId: string) {
-    return this.getOrCreate(db, accountCodes.payoutPending(userId), 'PAYOUT_PENDING', userId);
+    return this.getOrCreate(
+      db,
+      accountCodes.payoutPending(userId),
+      'PAYOUT_PENDING',
+      userId,
+    );
   }
 
   wallet(db: Db, userId: string, walletId: string) {
-    return this.getOrCreate(db, accountCodes.wallet(walletId), 'WALLET', userId, walletId);
+    return this.getOrCreate(
+      db,
+      accountCodes.wallet(walletId),
+      'WALLET',
+      userId,
+      walletId,
+    );
   }
 
   private getOrCreate(
@@ -112,7 +135,14 @@ export class LedgerService {
 
   async recordWalletAllocation(
     db: Db,
-    p: { userId: string; walletId: string; amountKobo: bigint; allocationId: string; executionId: string; walletName: string },
+    p: {
+      userId: string;
+      walletId: string;
+      amountKobo: bigint;
+      allocationId: string;
+      executionId: string;
+      walletName: string;
+    },
   ) {
     const salary = await this.salary(db, p.userId);
     const wallet = await this.wallet(db, p.userId, p.walletId);
@@ -133,7 +163,13 @@ export class LedgerService {
   // so it can't be allocated again while the transfer is in flight.
   async recordPayoutInitiated(
     db: Db,
-    p: { userId: string; amountKobo: bigint; transferId: string; executionId?: string; beneficiaryName: string },
+    p: {
+      userId: string;
+      amountKobo: bigint;
+      transferId: string;
+      executionId?: string;
+      beneficiaryName: string;
+    },
   ) {
     const salary = await this.salary(db, p.userId);
     const pending = await this.payoutPending(db, p.userId);
@@ -146,14 +182,23 @@ export class LedgerService {
       transferId: p.transferId,
       entries: [
         { accountId: salary.id, direction: 'DEBIT', amountKobo: p.amountKobo },
-        { accountId: pending.id, direction: 'CREDIT', amountKobo: p.amountKobo },
+        {
+          accountId: pending.id,
+          direction: 'CREDIT',
+          amountKobo: p.amountKobo,
+        },
       ],
     });
   }
 
   async recordPayoutSettled(
     db: Db,
-    p: { userId: string; amountKobo: bigint; transferId: string; beneficiaryName: string },
+    p: {
+      userId: string;
+      amountKobo: bigint;
+      transferId: string;
+      beneficiaryName: string;
+    },
   ) {
     const pending = await this.payoutPending(db, p.userId);
     const cash = await this.providerCash(db);
@@ -173,7 +218,12 @@ export class LedgerService {
   // A failed payout is reversed with a new posting; the original is never edited.
   async recordPayoutReversed(
     db: Db,
-    p: { userId: string; amountKobo: bigint; transferId: string; beneficiaryName: string },
+    p: {
+      userId: string;
+      amountKobo: bigint;
+      transferId: string;
+      beneficiaryName: string;
+    },
   ) {
     const pending = await this.payoutPending(db, p.userId);
     const salary = await this.salary(db, p.userId);

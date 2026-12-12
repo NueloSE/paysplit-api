@@ -18,8 +18,14 @@ describe('Rate limiting (e2e)', () => {
   it('blocks the 6th login attempt within a minute', async () => {
     const body = { email: uniqueEmail('ratelimit'), password: 'Wr0ngPass' };
     for (let i = 0; i < 5; i++) {
-      await request(app.getHttpServer()).post('/api/v1/auth/login').send(body).expect(401);
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send(body)
+        .expect(401);
     }
-    await request(app.getHttpServer()).post('/api/v1/auth/login').send(body).expect(429);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send(body)
+      .expect(429);
   });
 });

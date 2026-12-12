@@ -13,12 +13,14 @@ import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
 import { validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
+import { JobsModule } from './jobs/jobs.module';
 import { KycModule } from './kyc/kyc.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RulesModule } from './rules/rules.module';
+import { SplitsModule } from './splits/splits.module';
 import { UsersModule } from './users/users.module';
 import { WalletsModule } from './wallets/wallets.module';
 
@@ -29,7 +31,9 @@ import { WalletsModule } from './wallets/wallets.module';
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
         transport:
-          process.env.NODE_ENV === 'production' ? undefined : { target: 'pino-pretty' },
+          process.env.NODE_ENV === 'production'
+            ? undefined
+            : { target: 'pino-pretty' },
         // Never write credentials or identity data to the logs.
         redact: [
           'req.headers.authorization',
@@ -48,7 +52,8 @@ import { WalletsModule } from './wallets/wallets.module';
     // Switched off in automated tests unless a test turns it back on.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 100 }],
-      skipIf: () => process.env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'on',
+      skipIf: () =>
+        process.env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'on',
     }),
     ScheduleModule.forRoot(),
     PrismaModule,
@@ -64,6 +69,8 @@ import { WalletsModule } from './wallets/wallets.module';
     RulesModule,
     AccountsModule,
     KycModule,
+    SplitsModule,
+    JobsModule,
   ],
   controllers: [HealthController],
   providers: [

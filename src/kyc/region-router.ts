@@ -13,7 +13,9 @@ export class KycRegionRouter {
       case 'NG':
         return this.dojah;
       default:
-        throw new BadRequestException('Identity verification is not available in your country yet.');
+        throw new BadRequestException(
+          'Identity verification is not available in your country yet.',
+        );
     }
   }
 }
