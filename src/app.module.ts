@@ -37,6 +37,8 @@ import { WalletsModule } from './wallets/wallets.module';
           process.env.NODE_ENV === 'production'
             ? undefined
             : { target: 'pino-pretty' },
+        // Render checks /health every few seconds; don't log those.
+        autoLogging: { ignore: (req) => req.url === '/health' },
         // Never write credentials or identity data to the logs.
         redact: [
           'req.headers.authorization',
