@@ -1,0 +1,63 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
+import { validateEnv } from './config/env';
+import { EmailModule } from './email/email.module';
+import { HealthController } from './health/health.controller';
+import { LedgerModule } from './ledger/ledger.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+        transport:
+          process.env.NODE_ENV === 'production' ? undefined : { target: 'pino-pretty' },
+        // Never write credentials or identity data to the logs.
+        redact: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.headers["verif-hash"]',
+          'req.body.password',
+          'req.body.confirmPassword',
+          'req.body.bvn',
+          'req.body.nin',
+          'req.body.selfieImage',
+          'req.body.accountNumber',
+        ],
+      },
+    }),
+    // Default limit for every route; stricter limits are set per route.
+    // Switched off in automated tests unless a test turns it back on.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 100 }],
+      skipIf: () => process.env.NODE_ENV === 'test' && process.env.TEST_RATE_LIMIT !== 'on',
+    }),
+    ScheduleModule.forRoot(),
+    PrismaModule,
+    AuditModule,
+    EmailModule,
+    NotificationsModule,
+    LedgerModule,
+    AuthModule,
+    UsersModule,
+  ],
+  controllers: [HealthController],
+  providers: [
+    // Order matters: rate limit, then authenticate, then check roles.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
+})
+export class AppModule {}

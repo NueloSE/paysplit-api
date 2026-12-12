@@ -1,0 +1,443 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// All money is stored as BigInt kobo (1 naira = 100 kobo). Never floats.
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum KycStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PENDING_REVIEW
+  ACTION_REQUIRED
+  APPROVED
+  REJECTED
+  REVERIFICATION_REQUIRED
+}
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  role            Role      @default(USER)
+  emailVerifiedAt DateTime?
+  country         String?
+  phone           String?
+  salaryDay       Int?
+  kycStatus       KycStatus @default(NOT_STARTED)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tokens         AuthToken[]
+  kycChecks      KycCheck[]
+  salaryAccount  SalaryAccount?
+  wallets        Wallet[]
+  beneficiaries  Beneficiary[]
+  rules          SplitRule[]
+  salaryPayments SalaryPayment[]
+  executions     SplitExecution[]
+  transfers      Transfer[]
+  notifications  Notification[]
+}
+
+enum TokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  REFRESH
+}
+
+// Only a hash of each token is stored, so a DB leak doesn't leak usable tokens.
+model AuthToken {
+  id        String    @id @default(uuid())
+  userId    String
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+enum IdType {
+  BVN
+  NIN
+}
+
+model KycCheck {
+  id             String    @id @default(uuid())
+  userId         String
+  provider       String
+  idType         IdType
+  idLast4        String
+  status         KycStatus
+  faceMatchScore Float?
+  livenessScore  Float?
+  reason         String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// The user's dedicated virtual account. Its row is also used as the lock
+// for anything that spends from the user's salary balance.
+model SalaryAccount {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  provider      String
+  providerRef   String   @unique
+  accountNumber String
+  accountName   String
+  bankName      String
+  createdAt     DateTime @default(now())
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments SalaryPayment[]
+}
+
+enum WalletCategory {
+  SAVINGS
+  EMERGENCY
+  RENT
+  BILLS
+  EDUCATION
+  TRAVEL
+  INVESTMENT
+  OTHER
+}
+
+model Wallet {
+  id          String         @id @default(uuid())
+  userId      String
+  name        String
+  category    WalletCategory
+  targetKobo  BigInt?
+  description String?
+  deletedAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule SplitRule?
+
+  @@index([userId])
+}
+
+enum BeneficiaryCategory {
+  FAMILY
+  PERSONAL
+  RENT
+  UTILITIES
+  EDUCATION
+  BILLS
+  OTHER
+}
+
+model Beneficiary {
+  id                     String              @id @default(uuid())
+  userId                 String
+  name                   String
+  category               BeneficiaryCategory
+  bankCode               String
+  bankName               String
+  accountNumberEncrypted String
+  accountNumberLast4     String
+  accountName            String
+  narration              String?
+  deletedAt              DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule      SplitRule?
+  transfers Transfer[]
+
+  @@index([userId])
+}
+
+enum AllocationMethod {
+  FIXED
+  PERCENT
+}
+
+enum RuleStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+}
+
+// One rule per destination is enforced by the unique walletId / beneficiaryId.
+model SplitRule {
+  id            String           @id @default(uuid())
+  userId        String
+  name          String
+  walletId      String?          @unique
+  beneficiaryId String?          @unique
+  method        AllocationMethod
+  amountKobo    BigInt?
+  percentBps    Int?
+  priority      Int
+  status        RuleStatus       @default(DRAFT)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet      Wallet?       @relation(fields: [walletId], references: [id])
+  beneficiary Beneficiary?  @relation(fields: [beneficiaryId], references: [id])
+  allocations Allocation[]
+
+  @@index([userId])
+}
+
+model SalaryPayment {
+  id              String   @id @default(uuid())
+  userId          String
+  salaryAccountId String
+  provider        String
+  providerRef     String
+  amountKobo      BigInt
+  isTest          Boolean  @default(false)
+  initiatedById   String?
+  receivedAt      DateTime
+  createdAt       DateTime @default(now())
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  salaryAccount SalaryAccount    @relation(fields: [salaryAccountId], references: [id])
+  executions    SplitExecution[]
+
+  @@unique([provider, providerRef])
+  @@index([userId])
+}
+
+enum ExecutionTrigger {
+  AUTO
+  MANUAL
+  ADMIN
+}
+
+enum ExecutionStatus {
+  PENDING
+  SUCCESSFUL
+  PARTIALLY_COMPLETED
+  FAILED
+}
+
+model SplitExecution {
+  id              String           @id @default(uuid())
+  userId          String
+  salaryPaymentId String?
+  trigger         ExecutionTrigger
+  // Set to the salary payment id for automatic runs, so the same payment
+  // can never be auto-split twice. Null for manual runs.
+  autoRunKey      String?          @unique
+  idempotencyKey  String?          @unique
+  status          ExecutionStatus  @default(PENDING)
+  baseKobo        BigInt
+  availableKobo   BigInt
+  allocatedKobo   BigInt           @default(0)
+  remainingKobo   BigInt           @default(0)
+  createdAt       DateTime         @default(now())
+  completedAt     DateTime?
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  salaryPayment SalaryPayment? @relation(fields: [salaryPaymentId], references: [id])
+  allocations   Allocation[]
+
+  @@index([userId, createdAt])
+}
+
+enum AllocationStatus {
+  SUCCESS
+  PENDING
+  FAILED
+  SKIPPED_INSUFFICIENT_FUNDS
+  SKIPPED_ZERO_AMOUNT
+}
+
+enum DestinationType {
+  WALLET
+  BENEFICIARY
+}
+
+// A snapshot of the rule at the time of the run, so history survives
+// later edits or deletion of the rule or destination.
+model Allocation {
+  id              String           @id @default(uuid())
+  executionId     String
+  ruleId          String?
+  ruleName        String
+  destinationType DestinationType
+  destinationId   String
+  destinationName String
+  method          AllocationMethod
+  ruleValue       BigInt
+  priority        Int
+  requestedKobo   BigInt
+  amountKobo      BigInt
+  availableKobo   BigInt
+  status          AllocationStatus
+  reason          String?
+  createdAt       DateTime         @default(now())
+
+  execution SplitExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  rule      SplitRule?     @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  transfer  Transfer?
+
+  @@index([executionId])
+}
+
+enum TransferStatus {
+  PENDING
+  RETRYING
+  SUCCESS
+  FAILED
+}
+
+model Transfer {
+  id            String         @id @default(uuid())
+  userId        String
+  beneficiaryId String
+  allocationId  String?        @unique
+  // Sent to the provider. Built from the allocation id, so a retry can
+  // never create a second payout for the same allocation.
+  reference     String         @unique
+  providerId    String?
+  amountKobo    BigInt
+  status        TransferStatus @default(PENDING)
+  reason        String?
+  attempts      Int            @default(0)
+  lastCheckedAt DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id])
+  allocation  Allocation? @relation(fields: [allocationId], references: [id])
+
+  @@index([status, updatedAt])
+}
+
+// ---------- Ledger ----------
+
+enum LedgerAccountType {
+  PROVIDER_CASH
+  SALARY
+  WALLET
+  PAYOUT_PENDING
+}
+
+model LedgerAccount {
+  id        String            @id @default(uuid())
+  code      String            @unique
+  type      LedgerAccountType
+  userId    String?
+  walletId  String?           @unique
+  createdAt DateTime          @default(now())
+
+  entries LedgerEntry[]
+
+  @@index([userId])
+}
+
+enum LedgerTxnType {
+  SALARY_RECEIVED
+  WALLET_ALLOCATION
+  PAYOUT_INITIATED
+  PAYOUT_SETTLED
+  PAYOUT_REVERSED
+}
+
+// Ledger rows are insert-only. Corrections are new transactions, never updates.
+model LedgerTransaction {
+  id          String        @id @default(uuid())
+  reference   String        @unique
+  type        LedgerTxnType
+  description String
+  userId      String?
+  executionId String?
+  transferId  String?
+  createdAt   DateTime      @default(now())
+
+  entries LedgerEntry[]
+
+  @@index([userId, createdAt])
+}
+
+enum EntryDirection {
+  DEBIT
+  CREDIT
+}
+
+model LedgerEntry {
+  id            String         @id @default(uuid())
+  transactionId String
+  accountId     String
+  direction     EntryDirection
+  amountKobo    BigInt
+  createdAt     DateTime       @default(now())
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id])
+  account     LedgerAccount     @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+}
+
+// ---------- Supporting ----------
+
+model WebhookEvent {
+  id          String    @id @default(uuid())
+  provider    String
+  eventKey    String
+  eventType   String
+  payload     Json
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([provider, eventKey])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  dedupeKey String    @unique
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String?
+  entityId   String?
+  ip         String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+}
