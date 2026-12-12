@@ -66,6 +66,15 @@ export interface PaymentProvider {
   isValidWebhook(
     headers: Record<string, string | string[] | undefined>,
   ): boolean;
+  // Sandbox only: asks the provider to create a payment that it completes on
+  // its own, so the normal pay-in webhook flow runs. Throws in live mode.
+  createTestPayIn(input: {
+    reference: string;
+    amountKobo: bigint;
+    email: string;
+  }): Promise<void>;
+  // Looks a pay-in up by the reference we gave it (null if none yet).
+  findPayInByReference(reference: string): Promise<VerifiedPayIn | null>;
 }
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');

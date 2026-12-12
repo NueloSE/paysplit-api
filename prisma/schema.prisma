@@ -49,6 +49,8 @@ model User {
   executions     SplitExecution[]
   transfers      Transfer[]
   notifications  Notification[]
+  adminPayIns    AdminPayIn[]     @relation("AdminPayInUser")
+  payInsStarted  AdminPayIn[]     @relation("AdminPayInAdmin")
 }
 
 enum TokenType {
@@ -137,8 +139,9 @@ model Wallet {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rule SplitRule?
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule          SplitRule?
+  ledgerAccount LedgerAccount?
 
   @@index([userId])
 }
@@ -227,6 +230,7 @@ model SalaryPayment {
   user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   salaryAccount SalaryAccount    @relation(fields: [salaryAccountId], references: [id])
   executions    SplitExecution[]
+  adminPayIn    AdminPayIn?
 
   @@unique([provider, providerRef])
   @@index([userId])
@@ -336,9 +340,10 @@ model Transfer {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id])
-  allocation  Allocation? @relation(fields: [allocationId], references: [id])
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  beneficiary        Beneficiary         @relation(fields: [beneficiaryId], references: [id])
+  allocation         Allocation?         @relation(fields: [allocationId], references: [id])
+  ledgerTransactions LedgerTransaction[]
 
   @@index([status, updatedAt])
 }
@@ -361,6 +366,7 @@ model LedgerAccount {
   createdAt DateTime          @default(now())
 
   entries LedgerEntry[]
+  wallet  Wallet?       @relation(fields: [walletId], references: [id])
 
   @@index([userId])
 }
@@ -371,6 +377,7 @@ enum LedgerTxnType {
   PAYOUT_INITIATED
   PAYOUT_SETTLED
   PAYOUT_REVERSED
+  WALLET_TO_SALARY
 }
 
 // Ledger rows are insert-only. Corrections are new transactions, never updates.
@@ -384,7 +391,8 @@ model LedgerTransaction {
   transferId  String?
   createdAt   DateTime      @default(now())
 
-  entries LedgerEntry[]
+  entries  LedgerEntry[]
+  transfer Transfer?     @relation(fields: [transferId], references: [id])
 
   @@index([userId, createdAt])
 }
@@ -451,4 +459,32 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([actorId, createdAt])
+}
+
+enum AdminPayInStatus {
+  REQUESTED
+  CONFIRMED
+  FAILED
+}
+
+// A sandbox salary pay-in started by an admin. The provider charge uses
+// "adminpay-<id>" as its reference, so the webhook can be matched back here.
+model AdminPayIn {
+  id              String           @id @default(uuid())
+  adminId         String
+  userId          String
+  amountKobo      BigInt
+  idempotencyKey  String           @unique
+  status          AdminPayInStatus @default(REQUESTED)
+  providerRef     String?
+  salaryPaymentId String?          @unique
+  reason          String?
+  createdAt       DateTime         @default(now())
+  confirmedAt     DateTime?
+
+  user          User           @relation("AdminPayInUser", fields: [userId], references: [id], onDelete: Cascade)
+  admin         User           @relation("AdminPayInAdmin", fields: [adminId], references: [id])
+  salaryPayment SalaryPayment? @relation(fields: [salaryPaymentId], references: [id])
+
+  @@index([status, createdAt])
 }

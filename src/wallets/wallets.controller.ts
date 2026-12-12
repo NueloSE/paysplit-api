@@ -3,15 +3,27 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser } from '../common/auth.decorators';
-import { CreateWalletDto, UpdateWalletDto } from './wallets.dto';
+import { requireIdempotencyKey } from '../common/idempotency';
+import {
+  CreateWalletDto,
+  MoveToSalaryDto,
+  UpdateWalletDto,
+} from './wallets.dto';
 import { WalletsService } from './wallets.service';
 
 @ApiTags('Wallets')
@@ -54,5 +66,27 @@ export class WalletsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.wallets.remove(user.id, id);
+  }
+
+  @Post(':id/move-to-salary')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary:
+      'Move to Salary Account: move money from this wallet back to the salary account',
+  })
+  moveToSalary(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MoveToSalaryDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return this.wallets.moveToSalary(
+      user,
+      id,
+      dto.amountKobo,
+      requireIdempotencyKey(key),
+    );
   }
 }

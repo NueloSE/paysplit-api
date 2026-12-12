@@ -58,10 +58,19 @@ export class LedgerService {
     });
   }
 
-  async balance(db: Db, account: LedgerAccount): Promise<bigint> {
+  // Balance from the entries. With `before`, the balance at that moment
+  // (used for the opening balance of a statement).
+  async balance(
+    db: Db,
+    account: LedgerAccount,
+    opts: { before?: Date } = {},
+  ): Promise<bigint> {
     const totals = await db.ledgerEntry.groupBy({
       by: ['direction'],
-      where: { accountId: account.id },
+      where: {
+        accountId: account.id,
+        createdAt: opts.before ? { lt: opts.before } : undefined,
+      },
       _sum: { amountKobo: true },
     });
     const debits =
@@ -235,6 +244,31 @@ export class LedgerService {
       transferId: p.transferId,
       entries: [
         { accountId: pending.id, direction: 'DEBIT', amountKobo: p.amountKobo },
+        { accountId: salary.id, direction: 'CREDIT', amountKobo: p.amountKobo },
+      ],
+    });
+  }
+  // Internal move: the money never leaves the provider account, so this is
+  // only a ledger posting. The reference makes a repeated request a no-op.
+  async recordWalletToSalary(
+    db: Db,
+    p: {
+      userId: string;
+      walletId: string;
+      walletName: string;
+      amountKobo: bigint;
+      reference: string;
+    },
+  ) {
+    const wallet = await this.wallet(db, p.userId, p.walletId);
+    const salary = await this.salary(db, p.userId);
+    return this.post(db, {
+      reference: p.reference,
+      type: 'WALLET_TO_SALARY',
+      description: `Moved from wallet "${p.walletName}" to salary account`,
+      userId: p.userId,
+      entries: [
+        { accountId: wallet.id, direction: 'DEBIT', amountKobo: p.amountKobo },
         { accountId: salary.id, direction: 'CREDIT', amountKobo: p.amountKobo },
       ],
     });

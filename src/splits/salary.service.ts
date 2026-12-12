@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { formatNaira } from '../common/money';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -33,10 +34,7 @@ export class SalaryService {
 
   // Records the salary once and starts the automatic split.
   // Recording the same provider transaction again returns the first record.
-  async recordPayIn(
-    verified: VerifiedPayIn,
-    opts: { isTest?: boolean; initiatedById?: string } = {},
-  ) {
+  async recordPayIn(verified: VerifiedPayIn) {
     if (
       !verified.successful ||
       verified.currency !== 'NGN' ||
@@ -48,7 +46,18 @@ export class SalaryService {
       return null;
     }
 
-    const account = await this.findSalaryAccount(verified);
+    // A sandbox pay-in started by an admin carries our "adminpay-<id>" reference.
+    const adminPayIn = verified.accountRef?.startsWith('adminpay-')
+      ? await this.prisma.adminPayIn.findUnique({
+          where: { id: verified.accountRef.slice('adminpay-'.length) },
+        })
+      : null;
+
+    const account = adminPayIn
+      ? await this.prisma.salaryAccount.findUnique({
+          where: { userId: adminPayIn.userId },
+        })
+      : await this.findSalaryAccount(verified);
     if (!account) {
       // Thrown so the webhook event stays unprocessed and can be looked at.
       throw new Error(
@@ -67,11 +76,22 @@ export class SalaryService {
             provider: this.payments.name,
             providerRef: verified.providerRef,
             amountKobo: verified.amountKobo,
-            isTest: opts.isTest ?? false,
-            initiatedById: opts.initiatedById,
+            isTest: !!adminPayIn,
+            initiatedById: adminPayIn?.adminId,
             receivedAt: verified.paidAt,
           },
         });
+        if (adminPayIn) {
+          await tx.adminPayIn.update({
+            where: { id: adminPayIn.id },
+            data: {
+              status: 'CONFIRMED',
+              salaryPaymentId: created.id,
+              providerRef: verified.providerRef,
+              confirmedAt: new Date(),
+            },
+          });
+        }
         await this.ledger.recordSalaryReceived(tx, {
           userId: account.userId,
           amountKobo: verified.amountKobo,
@@ -98,8 +118,8 @@ export class SalaryService {
 
     if (isNew) {
       await this.audit.log({
-        action: opts.isTest ? 'salary.test_payin' : 'salary.received',
-        actorId: opts.initiatedById ?? account.userId,
+        action: adminPayIn ? 'salary.test_payin_confirmed' : 'salary.received',
+        actorId: adminPayIn?.adminId ?? account.userId,
         entityType: 'SalaryPayment',
         entityId: payment.id,
       });
@@ -107,7 +127,7 @@ export class SalaryService {
         userId: account.userId,
         type: 'salary.received',
         title: 'Salary received',
-        body: `NGN ${(Number(payment.amountKobo) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })} arrived in your salary account.`,
+        body: `${formatNaira(payment.amountKobo)} arrived in your salary account.`,
         dedupeKey: `salary:${payment.id}`,
       });
     }

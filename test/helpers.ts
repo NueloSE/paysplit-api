@@ -113,6 +113,17 @@ export class FakePaymentProvider implements PaymentProvider {
       ? { providerId: `T-${reference}`, status: this.nextTransferStatus }
       : null;
   }
+  testPayIns: { reference: string; amountKobo: bigint }[] = [];
+  // Like Flutterwave test mode: the charge completes by itself.
+  async createTestPayIn(input: { reference: string; amountKobo: bigint }) {
+    this.testPayIns.push(input);
+    this.addPayIn(`FLW-${input.reference}`, input.amountKobo, input.reference);
+  }
+  async findPayInByReference(reference: string) {
+    return (
+      [...this.payIns.values()].find((p) => p.accountRef === reference) ?? null
+    );
+  }
   isValidWebhook(headers: Record<string, string | string[] | undefined>) {
     return headers['verif-hash'] === 'test-hash';
   }
@@ -171,6 +182,9 @@ export async function createUser(
 
 export async function deleteUser(app: INestApplication, userId: string) {
   const prisma = app.get(PrismaService);
+  await prisma.adminPayIn.deleteMany({
+    where: { OR: [{ userId }, { adminId: userId }] },
+  });
   // Includes the platform-side entries of this user's postings.
   await prisma.ledgerEntry.deleteMany({ where: { transaction: { userId } } });
   await prisma.ledgerTransaction.deleteMany({ where: { userId } });

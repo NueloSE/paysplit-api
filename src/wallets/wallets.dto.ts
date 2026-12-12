@@ -48,3 +48,13 @@ export class UpdateWalletDto extends PartialType(CreateWalletDto) {
   @Min(1)
   declare targetKobo?: number;
 }
+
+export class MoveToSalaryDto {
+  @ApiProperty({
+    example: 2_000_000,
+    description: 'Amount in kobo (NGN 20,000 = 2000000)',
+  })
+  @IsInt()
+  @Min(100)
+  amountKobo!: number;
+}

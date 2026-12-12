@@ -8,7 +8,7 @@ import {
   MinLength,
 } from 'class-validator';
 
-const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,72}$/;
+export const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,72}$/;
 const PASSWORD_MESSAGE =
   'Password must be 8-72 characters with at least one uppercase letter, one lowercase letter and one number';
 

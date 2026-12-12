@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Controller,
   Get,
   Headers,
@@ -19,6 +18,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser } from '../common/auth.decorators';
 import { assertKycApproved } from '../common/eligibility';
+import { requireIdempotencyKey } from '../common/idempotency';
 import { ExecutionsService } from './executions.service';
 
 @ApiTags('Splits')
@@ -50,13 +50,7 @@ export class SplitsController {
   })
   run(@CurrentUser() user: AuthUser, @Headers('idempotency-key') key?: string) {
     assertKycApproved(user);
-    if (!key || key.length < 8 || key.length > 100) {
-      throw new BadRequestException({
-        code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Send an Idempotency-Key header (8-100 characters).',
-      });
-    }
-    return this.executions.runManual(user.id, key);
+    return this.executions.runManual(user.id, requireIdempotencyKey(key));
   }
 
   @Get('executions')

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { decrypt } from '../common/crypto';
+import { formatNaira } from '../common/money';
 import { ConfigService } from '@nestjs/config';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -11,9 +12,6 @@ import {
 } from '../payments/payment.provider';
 import { PrismaService } from '../prisma/prisma.service';
 import { executionStatus } from '../split/split-engine';
-
-const naira = (kobo: bigint) =>
-  `NGN ${(Number(kobo) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
 
 // A transfer only ever moves forward: PENDING/RETRYING -> SUCCESS or FAILED.
 // Every status change below is a conditional update on the current status,
@@ -137,7 +135,7 @@ export class TransfersService {
       userId: transfer.userId,
       type: 'transfer.successful',
       title: 'Transfer completed',
-      body: `${naira(transfer.amountKobo)} was sent to ${transfer.beneficiary.name} (${transfer.beneficiary.bankName}, ****${transfer.beneficiary.accountNumberLast4}). Reference: ${transfer.reference}.`,
+      body: `${formatNaira(transfer.amountKobo)} was sent to ${transfer.beneficiary.name} (${transfer.beneficiary.bankName}, ****${transfer.beneficiary.accountNumberLast4}). Reference: ${transfer.reference}.`,
       dedupeKey: `transfer:${transfer.id}:success`,
     });
     await this.refreshExecution(transfer.allocationId);
@@ -176,7 +174,7 @@ export class TransfersService {
       userId: transfer.userId,
       type: 'transfer.failed',
       title: 'Transfer failed',
-      body: `Your transfer of ${naira(transfer.amountKobo)} to ${transfer.beneficiary.name} failed (${reason}). The money is back in your salary account.`,
+      body: `Your transfer of ${formatNaira(transfer.amountKobo)} to ${transfer.beneficiary.name} failed (${reason}). The money is back in your salary account.`,
       dedupeKey: `transfer:${transfer.id}:failed`,
     });
     await this.refreshExecution(transfer.allocationId);
@@ -227,7 +225,7 @@ export class TransfersService {
       body:
         execution.status === 'FAILED'
           ? 'None of your split rules could be completed. Check the run details in the app.'
-          : `Your salary split finished. ${naira(execution.remainingKobo)} was left in your salary account. Open the run in the app to see each allocation.`,
+          : `Your salary split finished. ${formatNaira(execution.remainingKobo)} was left in your salary account. Open the run in the app to see each allocation.`,
       dedupeKey: `split:${execution.id}:final`,
     });
   }

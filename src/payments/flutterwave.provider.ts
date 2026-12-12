@@ -27,6 +27,28 @@ export function mapTransferStatus(
   }
 }
 
+type FlwTransaction = {
+  id: number;
+  status: string;
+  amount: number;
+  currency: string;
+  tx_ref: string;
+  created_at: string;
+  customer?: { email?: string };
+};
+
+function toVerifiedPayIn(t: FlwTransaction): VerifiedPayIn {
+  return {
+    providerRef: String(t.id),
+    amountKobo: nairaToKobo(t.amount),
+    currency: t.currency,
+    successful: t.status === 'successful',
+    accountRef: t.tx_ref ?? null,
+    customerEmail: t.customer?.email ?? null,
+    paidAt: new Date(t.created_at),
+  };
+}
+
 @Injectable()
 export class FlutterwaveProvider implements PaymentProvider {
   readonly name = 'flutterwave';
@@ -96,24 +118,47 @@ export class FlutterwaveProvider implements PaymentProvider {
 
   // Never trust a webhook body for money. Always re-fetch the transaction.
   async verifyPayIn(providerRef: string): Promise<VerifiedPayIn> {
-    const res = await this.request<{
-      id: number;
-      status: string;
-      amount: number;
-      currency: string;
-      tx_ref: string;
-      created_at: string;
-      customer?: { email?: string };
-    }>('GET', `/transactions/${encodeURIComponent(providerRef)}/verify`);
-    return {
-      providerRef: String(res.data.id),
-      amountKobo: nairaToKobo(res.data.amount),
-      currency: res.data.currency,
-      successful: res.data.status === 'successful',
-      accountRef: res.data.tx_ref ?? null,
-      customerEmail: res.data.customer?.email ?? null,
-      paidAt: new Date(res.data.created_at),
-    };
+    const res = await this.request<FlwTransaction>(
+      'GET',
+      `/transactions/${encodeURIComponent(providerRef)}/verify`,
+    );
+    return toVerifiedPayIn(res.data);
+  }
+
+  async findPayInByReference(reference: string): Promise<VerifiedPayIn | null> {
+    try {
+      const res = await this.request<FlwTransaction>(
+        'GET',
+        `/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`,
+      );
+      return toVerifiedPayIn(res.data);
+    } catch (err) {
+      if (err instanceof ProviderError && /no transaction/i.test(err.message))
+        return null;
+      throw err;
+    }
+  }
+
+  // In test mode Flutterwave marks a bank-transfer charge as paid after a few
+  // seconds and sends charge.completed, which runs our normal pay-in flow.
+  async createTestPayIn(input: {
+    reference: string;
+    amountKobo: bigint;
+    email: string;
+  }) {
+    if (!this.isTestMode()) {
+      throw new ProviderError(
+        'Test pay-ins are only allowed with a Flutterwave test key',
+        false,
+      );
+    }
+    await this.request('POST', '/charges?type=bank_transfer', {
+      tx_ref: input.reference,
+      amount: koboToNaira(input.amountKobo),
+      currency: 'NGN',
+      email: input.email,
+      is_permanent: false,
+    });
   }
 
   async transfer(input: {
@@ -199,10 +244,11 @@ export class FlutterwaveProvider implements PaymentProvider {
   // reference ends in "_PMCK" (their documented way to mock a completed
   // transfer). Only ever applied with a TEST secret key.
   private providerReference(reference: string) {
-    const isTestKey = (
-      this.config.get<string>('FLW_SECRET_KEY') ?? ''
-    ).includes('_TEST');
-    return isTestKey ? `${reference}_PMCK` : reference;
+    return this.isTestMode() ? `${reference}_PMCK` : reference;
+  }
+
+  private isTestMode() {
+    return (this.config.get<string>('FLW_SECRET_KEY') ?? '').includes('_TEST');
   }
 
   // Maps a reference coming back from Flutterwave to ours.

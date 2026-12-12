@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ExecutionTrigger, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { lockSalaryAccount } from '../common/locks';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -59,7 +60,7 @@ export class ExecutionsService {
     });
 
     const result = await this.prisma.$transaction(async (tx) => {
-      await this.lockSalaryAccount(tx, payment.userId);
+      await lockSalaryAccount(tx, payment.userId);
 
       const existing = await tx.splitExecution.findUnique({
         where: { autoRunKey: payment.id },
@@ -99,7 +100,7 @@ export class ExecutionsService {
     const key = `${userId}:${idempotencyKey}`;
 
     const result = await this.prisma.$transaction(async (tx) => {
-      await this.lockSalaryAccount(tx, userId);
+      await lockSalaryAccount(tx, userId);
 
       const existing = await tx.splitExecution.findUnique({
         where: { idempotencyKey: key },
@@ -209,19 +210,6 @@ export class ExecutionsService {
   }
 
   // ----- internals -----
-
-  // Every operation that spends from the salary account takes this row lock
-  // first, so two runs for the same user can never read the same balance.
-  private async lockSalaryAccount(tx: Tx, userId: string) {
-    const rows = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "SalaryAccount" WHERE "userId" = ${userId} FOR UPDATE`;
-    if (rows.length === 0) {
-      throw new NotFoundException({
-        code: 'SALARY_ACCOUNT_PENDING',
-        message: 'You do not have a salary account yet.',
-      });
-    }
-  }
 
   private activeRules(db: Tx | PrismaService, userId: string) {
     return db.splitRule.findMany({

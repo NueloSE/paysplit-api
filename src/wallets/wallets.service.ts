@@ -1,10 +1,14 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Wallet } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { AuthUser } from '../common/auth.decorators';
+import { assertKycApproved } from '../common/eligibility';
+import { lockSalaryAccount } from '../common/locks';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateWalletDto, UpdateWalletDto } from './wallets.dto';
@@ -70,10 +74,19 @@ export class WalletsService {
       _sum: { amountKobo: true },
     });
     const totalAllocated = allocated._sum.amountKobo ?? 0n;
+    const movedBack = await this.prisma.ledgerEntry.aggregate({
+      where: {
+        accountId: account.id,
+        direction: 'DEBIT',
+        transaction: { type: 'WALLET_TO_SALARY' },
+      },
+      _sum: { amountKobo: true },
+    });
 
     return {
       ...this.present(wallet, balance),
       totalAllocatedKobo: totalAllocated,
+      totalMovedToSalaryKobo: movedBack._sum.amountKobo ?? 0n,
       rule: (wallet as Wallet & { rule: unknown }).rule,
       recentActivity: entries.map((e) => ({
         id: e.transaction.id,
@@ -135,6 +148,60 @@ export class WalletsService {
       entityType: 'Wallet',
       entityId: id,
     });
+  }
+
+  // "Move to Salary Account". Same lock as split runs, so two moves (or a
+  // move and a split) can't both spend the same wallet balance.
+  async moveToSalary(
+    user: AuthUser,
+    id: string,
+    amountKobo: number,
+    idempotencyKey: string,
+  ) {
+    assertKycApproved(user);
+    const wallet = await this.findOwned(user.id, id);
+    const reference = `wallet-move:${user.id}:${idempotencyKey}`;
+    const amount = BigInt(amountKobo);
+
+    const posting = await this.prisma.$transaction(async (tx) => {
+      await lockSalaryAccount(tx, user.id);
+
+      const existing = await tx.ledgerTransaction.findUnique({
+        where: { reference },
+      });
+      if (existing) return existing; // same key: return the first move
+
+      const account = await this.ledger.wallet(tx, user.id, wallet.id);
+      const balance = await this.ledger.balance(tx, account);
+      if (amount > balance) {
+        throw new BadRequestException({
+          code: 'INSUFFICIENT_WALLET_BALANCE',
+          message: 'The amount is more than the wallet balance.',
+        });
+      }
+      return this.ledger.recordWalletToSalary(tx, {
+        userId: user.id,
+        walletId: wallet.id,
+        walletName: wallet.name,
+        amountKobo: amount,
+        reference,
+      });
+    });
+
+    await this.audit.log({
+      action: 'wallet.moved_to_salary',
+      actorId: user.id,
+      entityType: 'Wallet',
+      entityId: wallet.id,
+      metadata: { amountKobo, transactionId: posting.id },
+    });
+    const salary = await this.ledger.salary(this.prisma, user.id);
+    return {
+      transactionId: posting.id,
+      reference: posting.reference,
+      walletBalanceKobo: await this.balanceOf(user.id, wallet.id),
+      salaryBalanceKobo: await this.ledger.balance(this.prisma, salary),
+    };
   }
 
   private async balanceOf(userId: string, walletId: string) {

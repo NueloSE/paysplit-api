@@ -6,11 +6,13 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountsModule } from './accounts/accounts.module';
+import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BeneficiariesModule } from './beneficiaries/beneficiaries.module';
 import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
 import { validateEnv } from './config/env';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { JobsModule } from './jobs/jobs.module';
@@ -20,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RulesModule } from './rules/rules.module';
+import { TransactionsModule } from './transactions/transactions.module';
 import { SplitsModule } from './splits/splits.module';
 import { UsersModule } from './users/users.module';
 import { WalletsModule } from './wallets/wallets.module';
@@ -71,6 +74,9 @@ import { WalletsModule } from './wallets/wallets.module';
     KycModule,
     SplitsModule,
     JobsModule,
+    TransactionsModule,
+    DashboardModule,
+    AdminModule,
   ],
   controllers: [HealthController],
   providers: [

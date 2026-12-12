@@ -112,6 +112,9 @@ export function moneyHelpers(
   const walletBalance = async (userId: string, walletId: string) =>
     ledger.balance(prisma, await ledger.wallet(prisma, userId, walletId));
 
+  // Adds a user created elsewhere to the cleanup list.
+  const track = (userId: string) => userIds.push(userId);
+
   async function cleanup() {
     for (const id of userIds) await deleteUser(app, id);
   }
@@ -127,6 +130,7 @@ export function moneyHelpers(
     paySalary,
     salaryBalance,
     walletBalance,
+    track,
     cleanup,
   };
 }

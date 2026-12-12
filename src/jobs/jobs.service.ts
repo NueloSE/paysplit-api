@@ -8,6 +8,7 @@ import {
 } from '../payments/payment.provider';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionsService } from '../splits/executions.service';
+import { SalaryService } from '../splits/salary.service';
 import { TransfersService } from '../splits/transfers.service';
 import {
   MAX_WEBHOOK_ATTEMPTS,
@@ -33,6 +34,7 @@ export class JobsService {
     private readonly executions: ExecutionsService,
     private readonly transfers: TransfersService,
     private readonly webhooks: WebhooksService,
+    private readonly salary: SalaryService,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
     @Inject(PAYMENT_PROVIDER) private readonly payments: PaymentProvider,
@@ -42,7 +44,10 @@ export class JobsService {
 
   @Cron(CronExpression.EVERY_MINUTE)
   reconcileTick() {
-    return this.once('reconcile', () => this.reconcileTransfers());
+    return this.once('reconcile', async () => {
+      await this.reconcileTransfers();
+      await this.confirmTestPayIns();
+    });
   }
 
   @Cron(CronExpression.EVERY_5_MINUTES)
@@ -59,6 +64,44 @@ export class JobsService {
   }
 
   // ----- jobs (public so tests and admins can run them directly) -----
+
+  // Backup for admin test pay-ins in case the webhook doesn't arrive (for
+  // example before the webhook URL is registered). Looks the charge up by
+  // our reference and records it through the normal pay-in code.
+  async confirmTestPayIns(olderThanMs = 20_000) {
+    const due = await this.prisma.adminPayIn.findMany({
+      where: {
+        status: 'REQUESTED',
+        createdAt: { lt: new Date(Date.now() - olderThanMs) },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+    });
+
+    for (const payIn of due) {
+      try {
+        const found = await this.payments.findPayInByReference(
+          `adminpay-${payIn.id}`,
+        );
+        if (found?.successful) {
+          await this.salary.recordPayIn(found);
+        } else if (Date.now() - payIn.createdAt.getTime() > 60 * MINUTE) {
+          await this.prisma.adminPayIn.updateMany({
+            where: { id: payIn.id, status: 'REQUESTED' },
+            data: {
+              status: 'FAILED',
+              reason: 'The provider did not confirm the payment within an hour',
+            },
+          });
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Confirming test pay-in ${payIn.id} failed: ${(err as Error).message}`,
+        );
+      }
+    }
+    return due.length;
+  }
 
   // Transfers still PENDING or RETRYING after a couple of minutes.
   // We always ask the provider about the reference first and only send
