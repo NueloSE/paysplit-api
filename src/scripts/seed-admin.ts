@@ -1,5 +1,6 @@
 // Creates the first admin, or promotes an existing user to admin.
 // Usage: ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run seed:admin
+// Add ADMIN_RESET_PASSWORD=true to reset the password of an existing admin.
 // There is no public way to become an admin; this script is the only one.
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -21,6 +22,21 @@ async function main() {
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
+      // The password is only replaced when asked for explicitly, so running the
+      // script against an existing user can't silently take over their account.
+      if (process.env.ADMIN_RESET_PASSWORD === 'true') {
+        await prisma.user.update({
+          where: { email },
+          data: { role: 'ADMIN', passwordHash: await argon2.hash(password) },
+        });
+        // Log out every existing session, same as a normal password reset.
+        await prisma.authToken.updateMany({
+          where: { userId: existing.id, type: 'REFRESH', usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        console.log(`${email} is an admin and the password has been reset`);
+        return;
+      }
       await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
       console.log(`${email} is now an admin (password unchanged)`);
       return;

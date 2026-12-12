@@ -19,8 +19,6 @@ services:
         value: "true"
       - key: DOJAH_BASE_URL
         value: https://sandbox.dojah.io
-      - key: EMAIL_FROM
-        value: PaySplit <onboarding@resend.dev>
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -39,5 +37,7 @@ services:
         sync: false
       - key: DOJAH_SECRET_KEY
         sync: false
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
         sync: false

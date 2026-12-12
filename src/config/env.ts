@@ -27,8 +27,10 @@ const envSchema = z.object({
   DOJAH_SECRET_KEY: z.string().min(5),
   DOJAH_BASE_URL: z.string().url(),
 
-  RESEND_API_KEY: z.string().startsWith('re_'),
-  EMAIL_FROM: z.string().min(3),
+  BREVO_API_KEY: z.string().startsWith('xkeysib-'),
+  // Must be a sender verified in Brevo.
+  EMAIL_FROM: z.string().email(),
+  EMAIL_FROM_NAME: z.string().min(1).default('PaySplit'),
 
   // KYC pass marks. Kept in config so they can be tuned without code changes.
   KYC_MIN_FACE_MATCH: z.coerce.number().default(90),
