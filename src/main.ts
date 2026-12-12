@@ -6,12 +6,6 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 
-// Amounts are BigInt kobo in the database. JSON has no BigInt, so we send them
-// as plain integers. Safe up to ~NGN 90 trillion (Number.MAX_SAFE_INTEGER kobo).
-(BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function () {
-  return Number(this);
-};
-
 async function bootstrap() {
   // rawBody is needed later to verify webhook payloads.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

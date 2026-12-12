@@ -1,3 +1,4 @@
+import './common/bigint-json';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -6,14 +7,18 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BeneficiariesModule } from './beneficiaries/beneficiaries.module';
 import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
 import { validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { LedgerModule } from './ledger/ledger.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RulesModule } from './rules/rules.module';
 import { UsersModule } from './users/users.module';
+import { WalletsModule } from './wallets/wallets.module';
 
 @Module({
   imports: [
@@ -49,8 +54,12 @@ import { UsersModule } from './users/users.module';
     EmailModule,
     NotificationsModule,
     LedgerModule,
+    PaymentsModule,
     AuthModule,
     UsersModule,
+    WalletsModule,
+    BeneficiariesModule,
+    RulesModule,
   ],
   controllers: [HealthController],
   providers: [

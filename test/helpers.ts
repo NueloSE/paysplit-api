@@ -1,7 +1,17 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import * as argon2 from 'argon2';
+import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { EMAIL_PROVIDER, EmailMessage, EmailProvider } from '../src/email/email.provider';
+import {
+  PAYMENT_PROVIDER,
+  PaymentProvider,
+  ProviderError,
+  TransferResult,
+  VerifiedPayIn,
+} from '../src/payments/payment.provider';
+import { PrismaService } from '../src/prisma/prisma.service';
 
 // Records emails instead of sending them, so tests can read tokens from them.
 export class FakeEmailProvider implements EmailProvider {
@@ -17,11 +27,58 @@ export class FakeEmailProvider implements EmailProvider {
   }
 }
 
+// Stands in for Flutterwave in tests. Behaviour can be changed per test.
+export class FakePaymentProvider implements PaymentProvider {
+  readonly name = 'fake';
+  transfers: { reference: string; amountKobo: bigint; accountNumber: string }[] = [];
+  nextTransferStatus: TransferResult['status'] = 'PENDING';
+  payIns = new Map<string, VerifiedPayIn>();
+
+  async listBanks() {
+    return [{ code: '044', name: 'Access Bank' }];
+  }
+  async resolveAccount(_bank: string, accountNumber: string) {
+    if (accountNumber === '0000000000') throw new ProviderError('Cannot resolve account', false);
+    return { accountName: 'FORREST GREEN' };
+  }
+  async createVirtualAccount(input: { reference: string; firstName: string; lastName: string }) {
+    return {
+      providerRef: `VA-${input.reference}`,
+      accountNumber: '0067100155',
+      accountName: `${input.firstName} ${input.lastName} PaySplit`,
+      bankName: 'Mock Bank',
+    };
+  }
+  async verifyPayIn(providerRef: string) {
+    const payIn = this.payIns.get(providerRef);
+    if (!payIn) throw new ProviderError('Transaction not found', false);
+    return payIn;
+  }
+  async transfer(input: { reference: string; amountKobo: bigint; accountNumber: string }) {
+    const existing = this.transfers.find((t) => t.reference === input.reference);
+    if (!existing) this.transfers.push(input);
+    return { providerId: `T-${input.reference}`, status: this.nextTransferStatus };
+  }
+  async getTransfer(providerId: string) {
+    return { providerId, status: this.nextTransferStatus };
+  }
+  async findTransferByReference(reference: string) {
+    const t = this.transfers.find((x) => x.reference === reference);
+    return t ? { providerId: `T-${reference}`, status: this.nextTransferStatus } : null;
+  }
+  isValidWebhook(headers: Record<string, string | string[] | undefined>) {
+    return headers['verif-hash'] === 'test-hash';
+  }
+}
+
 export async function createTestApp(overrides: { provide: unknown; useValue: unknown }[] = []) {
   const email = new FakeEmailProvider();
+  const payments = new FakePaymentProvider();
   let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(EMAIL_PROVIDER)
-    .useValue(email);
+    .useValue(email)
+    .overrideProvider(PAYMENT_PROVIDER)
+    .useValue(payments);
   for (const o of overrides) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
 
   const moduleRef = await builder.compile();
@@ -29,7 +86,42 @@ export async function createTestApp(overrides: { provide: unknown; useValue: unk
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'docs'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   await app.init();
-  return { app, email, moduleRef };
+  return { app, email, payments, moduleRef };
+}
+
+// Creates a verified user directly in the DB and logs them in.
+export async function createUser(app: INestApplication, opts: { kycApproved?: boolean } = {}) {
+  const prisma = app.get(PrismaService);
+  const email = uniqueEmail('user');
+  const password = 'Str0ngPass';
+  await prisma.user.create({
+    data: {
+      email,
+      firstName: 'Test',
+      lastName: 'User',
+      passwordHash: await argon2.hash(password),
+      emailVerifiedAt: new Date(),
+      country: 'NG',
+      phone: '+2348012345678',
+      kycStatus: opts.kycApproved ? 'APPROVED' : 'NOT_STARTED',
+    },
+  });
+  const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password });
+  const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+  return { user, email, token: res.body.accessToken as string };
+}
+
+export async function deleteUser(app: INestApplication, userId: string) {
+  const prisma = app.get(PrismaService);
+  const accounts = await prisma.ledgerAccount.findMany({ where: { userId } });
+  await prisma.ledgerEntry.deleteMany({ where: { accountId: { in: accounts.map((a) => a.id) } } });
+  await prisma.ledgerTransaction.deleteMany({ where: { userId } });
+  await prisma.ledgerAccount.deleteMany({ where: { userId } });
+  await prisma.transfer.deleteMany({ where: { userId } });
+  await prisma.splitExecution.deleteMany({ where: { userId } });
+  await prisma.splitRule.deleteMany({ where: { userId } });
+  await prisma.salaryPayment.deleteMany({ where: { userId } });
+  await prisma.user.delete({ where: { id: userId } });
 }
 
 export const uniqueEmail = (tag: string) =>
