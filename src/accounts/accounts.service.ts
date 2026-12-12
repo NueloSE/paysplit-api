@@ -31,7 +31,7 @@ export class AccountsService {
 
   // Safe to call more than once: a user only ever gets one salary account.
   // Flutterwave needs a BVN for permanent accounts. If the user verified with
-  // NIN we have no BVN, so outside production we use the sandbox test BVN.
+  // NIN we have no BVN, so in sandbox mode we use the provider's test BVN.
   async provision(userId: string, bvn?: string) {
     const existing = await this.get(userId);
     if (existing) return existing;
@@ -41,9 +41,7 @@ export class AccountsService {
     });
     const bvnToUse =
       bvn ??
-      (this.config.get('NODE_ENV') !== 'production'
-        ? '12345678901'
-        : undefined);
+      (this.config.get<boolean>('SANDBOX_MODE') ? '12345678901' : undefined);
 
     let account;
     try {

@@ -1,0 +1,43 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repo.
+# Secrets are marked "sync: false" so Render asks for them; they are never stored in git.
+services:
+  - type: web
+    name: paysplit-api
+    runtime: node
+    region: frankfurt # same region as the Neon database (eu-central-1)
+    plan: free
+    # Dev dependencies are needed to build (Nest CLI, TypeScript, Prisma CLI).
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    # Free instances have no pre-deploy step, so migrations run on start.
+    # "migrate deploy" only applies migrations that haven't run yet.
+    startCommand: npx prisma migrate deploy && node dist/main
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SANDBOX_MODE
+        value: "true"
+      - key: DOJAH_BASE_URL
+        value: https://sandbox.dojah.io
+      - key: EMAIL_FROM
+        value: PaySplit <onboarding@resend.dev>
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: FLW_SECRET_KEY
+        sync: false
+      - key: FLW_SECRET_HASH
+        sync: false
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_SECRET_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

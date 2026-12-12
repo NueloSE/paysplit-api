@@ -6,6 +6,13 @@ const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   PORT: z.coerce.number().default(3000),
+  // True while running against provider sandboxes (test keys). Turns on
+  // test-only helpers such as the sandbox BVN. Separate from NODE_ENV so a
+  // deployed server can run in production mode with sandbox keys.
+  SANDBOX_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   APP_URL: z.string().url(),
   DATABASE_URL: z.string().startsWith('postgres'),
 
