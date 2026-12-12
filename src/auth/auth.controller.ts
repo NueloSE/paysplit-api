@@ -1,6 +1,7 @@
-import { Body, Controller, HttpCode, Ip, Post, Headers } from '@nestjs/common';
+import { Body, Controller, HttpCode, Ip, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import {
   AllowUnverifiedEmail,
   AuthUser,
@@ -56,12 +57,10 @@ export class AuthController {
   @Throttle(STRICT)
   @Post('login')
   @HttpCode(200)
-  login(
-    @Body() dto: LoginDto,
-    @Ip() ip: string,
-    @Headers('user-agent') ua?: string,
-  ) {
-    return this.auth.login(dto.email, dto.password, ip, ua);
+  // The user agent is read from the request instead of @Headers() so Swagger
+  // doesn't list it as a required field. Browsers set it themselves.
+  login(@Body() dto: LoginDto, @Ip() ip: string, @Req() req: Request) {
+    return this.auth.login(dto.email, dto.password, ip, req.get('user-agent'));
   }
 
   @Public()
