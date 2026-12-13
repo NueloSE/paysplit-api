@@ -6,7 +6,7 @@ This repository is the backend: a REST API for separate web and mobile clients, 
 
 | | |
 |---|---|
-| Demo video (7 min) | [VIDEO_LINK] |
+| **Demo video** (11 min) | **[Watch the demo](docs/demo.mp4)** |
 | Live API | https://paysplit-api-vxho.onrender.com |
 | API docs (Swagger) | https://paysplit-api-vxho.onrender.com/docs |
 | OpenAPI spec | [docs/openapi.json](docs/openapi.json) |
